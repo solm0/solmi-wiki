@@ -24,7 +24,7 @@ const GET_ALL_POSTS = gql`
 
 export const metadata: Metadata = {
   title: "Timeline",
-  description: "블로그",
+  description: "타임라인",
 };
 
 export default async function TimelinePage() {

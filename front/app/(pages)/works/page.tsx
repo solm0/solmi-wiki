@@ -24,7 +24,7 @@ const GET_ALL_POSTS = gql`
 
 export const metadata: Metadata = {
   title: "Work",
-  description: "진열대",
+  description: "작업",
 };
 
 type Data = {

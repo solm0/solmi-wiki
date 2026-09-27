@@ -2,28 +2,23 @@
 
 import { useToggleStore } from "@/app/lib/zustand/useToggleStore";
 import clsx from "clsx";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEventHandler } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
-const menuColumns = [
-  [
-    { href: "/", name: "타임라인" },
-    { href: "graph", name: "그래프" },
-  ],
-  [
-    { href: "work", name: "진열대" },
-    { href: "shop", name: "가판대" },
-  ],
-  [
-    { href: "photobook", name: "사진집" },
-    { href: "map", name: "세계지도" },
-  ],
+const menus = [
+  { href: "/", name: "Timeline" },
+  { href: "graph", name: "Graph" },
+  { href: "works", name: "Works" },
+  { href: "fonts", name: "Fonts" },
+  { href: "photobook", name: "Photobook" },
+  { href: "map", name: "Map" },
 ];
 
 function getRootPath(pathname: string) {
-  const firstSegment = pathname.split("/").filter(Boolean)[0];
-  return firstSegment ?? "";
+  return pathname.split("/").filter(Boolean)[0] ?? "";
 }
 
 function getNormalizedHref(href: string) {
@@ -37,222 +32,146 @@ function getMenuHref(href: string) {
 export default function Menus() {
   const pathname = usePathname();
   const rootPath = getRootPath(pathname);
-
-  const initializeToggles = useToggleStore((s) => s.initializeToggles);
-  const isEnabled = useToggleStore((s) => s.toggles["noteInspector"]);
-
-  const [openMode, setOpenMode] = useState<"hover" | "pinned" | null>(null);
-  const [sizes, setSizes] = useState({
-    collapsed: { width: 0, height: 0 },
-    expanded: { width: 0, height: 0 },
-  });
-
-  const containerRef = useRef<HTMLDivElement>(null);
-  const collapsedMeasureRef = useRef<HTMLDivElement>(null);
-  const expandedMeasureRef = useRef<HTMLDivElement>(null);
+  const initializeToggles = useToggleStore((state) => state.initializeToggles);
+  const isEnabled = useToggleStore((state) => state.toggles.noteInspector);
+  const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
     initializeToggles();
+    setIsMounted(true);
   }, [initializeToggles]);
 
-  const activeColumnIndex = useMemo(() => {
-    const foundIndex = menuColumns.findIndex((column) =>
-      column.some((menu) => getNormalizedHref(menu.href) === rootPath)
-    );
-
-    return foundIndex === -1 ? 0 : foundIndex;
-  }, [rootPath]);
-
-  const hasMatchedMenu = useMemo(() => {
-    return menuColumns.some((column) =>
-      column.some((menu) => getNormalizedHref(menu.href) === rootPath)
-    );
-  }, [rootPath]);
-
-  const activeColumn = menuColumns[activeColumnIndex];
-  const isExpanded = openMode !== null;
-
-  useLayoutEffect(() => {
-    const updateSizes = () => {
-      setSizes({
-        collapsed: {
-          width: collapsedMeasureRef.current?.scrollWidth ?? 0,
-          height: collapsedMeasureRef.current?.scrollHeight ?? 0,
-        },
-        expanded: {
-          width: expandedMeasureRef.current?.scrollWidth ?? 0,
-          height: expandedMeasureRef.current?.scrollHeight ?? 0,
-        },
-      });
-    };
-
-    updateSizes();
-
-    window.addEventListener("resize", updateSizes);
-    return () => {
-      window.removeEventListener("resize", updateSizes);
-    };
-  }, [activeColumnIndex]);
+  useEffect(() => {
+    setIsMobileOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
-    if (openMode !== "pinned") return;
+    if (!isMobileOpen) return;
 
-    const handlePointerDown = (event: PointerEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) {
-        setOpenMode(null);
-      }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsMobileOpen(false);
     };
 
-    document.addEventListener("pointerdown", handlePointerDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-    };
-  }, [openMode]);
-
-  const targetSize = isExpanded ? sizes.expanded : sizes.collapsed;
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isMobileOpen]);
 
   return (
     <>
       <div
-        ref={containerRef}
         className={clsx(
           isEnabled ? "md:left-72" : "md:left-30",
-          "absolute left-14 top-1 block",
-          "text-sm text-text-900 transition-[left] duration-200 ease-[cubic-bezier(0.75,0.05,0.45,0.95)]"
+          "absolute left-14 top-2 text-text-900 transition-[left] duration-200 ease-[cubic-bezier(0.75,0.05,0.45,0.95)]"
         )}
-        onClick={() => {
-          setOpenMode((prev) => (prev === "pinned" ? null : "pinned"));
-        }}
       >
+        <button
+          type="button"
+          aria-expanded={isMobileOpen}
+          aria-controls="mobile-main-menu"
+          className="flex h-8 items-center gap-1 text-sm md:hidden"
+          onClick={() => setIsMobileOpen(true)}
+        >
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          <span>solmi.wiki</span>
+        </button>
+
         <div
-          className="relative rounded-sm transition-[width,height] duration-300 ease-[cubic-bezier(0.75,0.05,0.45,0.95)]"
-          style={{
-            width: targetSize.width || undefined,
-            height: targetSize.height || undefined,
+          className="group relative hidden md:block"
+          onMouseLeave={(event) => {
+            const activeElement = document.activeElement;
+
+            if (
+              activeElement instanceof HTMLElement &&
+              event.currentTarget.contains(activeElement)
+            ) {
+              activeElement.blur();
+            }
           }}
         >
-          {isExpanded && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 top-1 z-0 rounded-sm bg-button-200/25 backdrop-blur-md" />
-          )}
+          <div className="flex h-8 items-center gap-1 text-xs">
+            <ChevronRight
+              className="h-3.5 w-3.5 transition-transform duration-200 group-hover:rotate-90"
+              aria-hidden="true"
+            />
+            <span>solmi.wiki</span>
+          </div>
 
-          <div className="relative z-10 px-2">
-            {isExpanded ? (
-              <ExpandedMenus
+          <nav
+            aria-label="메인 메뉴"
+            className="pointer-events-none absolute left-0 top-full flex min-w-full -translate-y-1 flex-col items-start gap-1 opacity-0 transition-[opacity,transform] group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100"
+          >
+            {menus.map((menu) => (
+              <MenuLink
+                key={menu.href}
+                href={menu.href}
+                name={menu.name}
                 rootPath={rootPath}
-                onClose={() => {
-                  if (openMode === "hover") setOpenMode(null);
-                }}
               />
-            ) : (
-              <CollapsedMenus
-                activeColumn={activeColumn}
-                hasMatchedMenu={hasMatchedMenu}
-                rootPath={rootPath}
-                onOpen={() => {
-                  if (openMode !== "pinned") setOpenMode("hover");
-                }}
-              />
+            ))}
+          </nav>
+        </div>
+      </div>
+
+      {isMounted &&
+        createPortal(
+          <div
+            inert={!isMobileOpen}
+            className={clsx(
+              "fixed inset-0 z-[80] transition-opacity duration-300 md:hidden",
+              isMobileOpen
+                ? "pointer-events-auto opacity-100"
+                : "pointer-events-none opacity-0"
             )}
-          </div>
-        </div>
-      </div>
+          >
+            <button
+              type="button"
+              aria-label="메뉴 닫기"
+              className="absolute inset-0 bg-background/80 backdrop-blur-lg"
+              onClick={() => setIsMobileOpen(false)}
+            />
 
-      <div className="pointer-events-none fixed left-0 top-0 -z-10 opacity-0">
-        <div ref={collapsedMeasureRef} className="px-2">
-          <CollapsedMenus
-            activeColumn={activeColumn}
-            hasMatchedMenu={hasMatchedMenu}
-            rootPath={rootPath}
-            onOpen={() => {}}
-          />
-        </div>
-        <div ref={expandedMeasureRef} className="px-2">
-          <ExpandedMenus rootPath={rootPath} onClose={() => {}} />
-        </div>
-      </div>
+            <div className="absolute left-14 top-2 text-text-900">
+              <button
+                type="button"
+                className="flex h-8 items-center gap-1 text-sm"
+                onClick={() => setIsMobileOpen(false)}
+              >
+                <ChevronRight
+                  className={clsx(
+                    "h-4 w-4 transition-transform duration-300",
+                    isMobileOpen && "rotate-90"
+                  )}
+                  aria-hidden="true"
+                />
+                <span>solmi.wiki</span>
+              </button>
+
+              <nav
+                id="mobile-main-menu"
+                aria-label="메인 메뉴"
+                className={clsx(
+                  "flex flex-col items-start gap-2 text-base font-medium transition-[opacity,transform] duration-300",
+                  isMobileOpen
+                    ? "translate-y-0 opacity-100"
+                    : "-translate-y-2 opacity-0"
+                )}
+              >
+                {menus.map((menu) => (
+                  <MenuLink
+                    key={menu.href}
+                    href={menu.href}
+                    name={menu.name}
+                    rootPath={rootPath}
+                    mobile
+                  />
+                ))}
+              </nav>
+            </div>
+          </div>,
+          document.body
+        )}
     </>
-  );
-}
-
-function CollapsedMenus({
-  activeColumn,
-  hasMatchedMenu,
-  rootPath,
-  onOpen,
-}: {
-  activeColumn: { href: string; name: string }[];
-  hasMatchedMenu: boolean;
-  rootPath: string;
-  onOpen: () => void;
-}) {
-  return (
-    <div className="flex items-start gap-3 py-1 text-nowrap">
-      <div
-        className="flex h-10 shrink-0 items-start px-2 pt-2"
-        onMouseEnter={onOpen}
-      >
-        <span className="cursor-default text-sm md:text-xs">solmi.wiki</span>
-      </div>
-      <div className={clsx(!hasMatchedMenu && "hidden")}>
-        <div
-          className="flex flex-col gap-1 rounded-sm bg-button-100 p-1"
-          onClick={(event) => {
-            event.stopPropagation();
-          }}
-        >
-          <div className="flex items-center gap-1 text-sm md:text-xs">
-            {activeColumn.map((menu) => (
-              <MenuLink
-                key={menu.href}
-                href={menu.href}
-                name={menu.name}
-                rootPath={rootPath}
-              />
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ExpandedMenus({
-  rootPath,
-  onClose,
-}: {
-  rootPath: string;
-  onClose: () => void;
-}) {
-  return (
-    <div
-      className="flex flex-col items-start gap-3 py-1 text-nowrap md:flex-row md:gap-4"
-      onMouseLeave={onClose}
-      onClick={(event) => {
-        event.stopPropagation();
-      }}
-    >
-      <span className="shrink-0 px-2 pt-2 text-sm md:text-xs">solmi.wiki</span>
-      <div className="flex flex-col gap-2 py-1">
-        {menuColumns.map((column, index) => (
-          <div key={index} className="flex items-center gap-1 text-sm md:text-xs">
-            {column.map((menu) => (
-              <MenuLink
-                key={menu.href}
-                href={menu.href}
-                name={menu.name}
-                rootPath={rootPath}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  if (window.innerWidth < 768) {
-                    onClose();
-                  }
-                }}
-              />
-            ))}
-          </div>
-        ))}
-      </div>
-    </div>
   );
 }
 
@@ -260,22 +179,23 @@ function MenuLink({
   href,
   name,
   rootPath,
-  onClick,
+  mobile = false,
 }: {
   href: string;
   name: string;
   rootPath: string;
-  onClick?: MouseEventHandler<HTMLAnchorElement>;
+  mobile?: boolean;
 }) {
-  const normalizedHref = getNormalizedHref(href);
+  const isActive = rootPath === getNormalizedHref(href);
 
   return (
     <Link
       href={getMenuHref(href)}
-      onClick={onClick}
+      aria-current={isActive ? "page" : undefined}
       className={clsx(
-        "flex h-7 items-center rounded-sm px-2 transition-colors duration-200 hover:bg-background/50",
-        rootPath === normalizedHref ? "bg-background" : "bg-transparent"
+        "whitespace-nowrap rounded-sm transition-colors duration-200 bg-background drop-shadow-sm px-2 py-1 hover:bg-button-100 first-of-type:mt-2",
+        mobile ? "text-base" : "text-sm",
+        isActive && "bg-button-100"
       )}
     >
       {name}
