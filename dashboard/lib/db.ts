@@ -1,0 +1,518 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { convertLegacyDocument, type ConvertedDocument } from "./content-model";
+
+export type LegacyPost = {
+  id: string;
+  title: string;
+  status: string | null;
+  publishedAt: Date;
+  content: unknown;
+  updatedAt?: Date | null;
+};
+
+let pool: Pool | undefined;
+
+function databaseUrl() {
+  if (process.env.DASHBOARD_DATABASE_MODE !== "test") {
+    throw new Error(
+      "대시보드는 테스트 DB에서만 실행됩니다. dashboard/.env.local에 DASHBOARD_DATABASE_MODE=test를 설정하세요.",
+    );
+  }
+  if (!process.env.DATABASE_URL) {
+    throw new Error(
+      "DATABASE_URL이 없습니다. dashboard/.env.local을 설정하세요.",
+    );
+  }
+  return process.env.DATABASE_URL;
+}
+
+function getPool() {
+  pool ??= new Pool({ connectionString: databaseUrl(), max: 3 });
+  return pool;
+}
+
+export async function listLegacyPosts(): Promise<LegacyPost[]> {
+  const result = await getPool().query<LegacyPost>(`
+    SELECT "id", "title", "status", "publishedAt", "content"
+    FROM "Post"
+    ORDER BY "publishedAt" DESC
+  `);
+  return result.rows;
+}
+
+export async function databaseHealth() {
+  await getPool().query("SELECT 1");
+}
+
+export const collections = ["posts", "tags", "keywords", "places"] as const;
+export type Collection = (typeof collections)[number];
+export type EditorCollection = Collection | "categories";
+export type CollectionRow = {
+  id: string;
+  primary: string;
+  secondary?: string;
+  preview?: string;
+};
+export type ListOptions = {
+  search?: string;
+  field?: string;
+  op?: string;
+  value?: string;
+  sort?: string;
+  dir?: string;
+  page?: number;
+  take?: number;
+};
+export type Option = { id: string; label: string };
+export type Item = {
+  id?: string;
+  collection: EditorCollection;
+  title?: string;
+  name?: string;
+  publishedAt?: string;
+  status?: "draft" | "published";
+  content?: ConvertedDocument;
+  thumbnail?: string;
+  externalLink?: string;
+  tagId?: string;
+  categoryId?: string;
+  keywordIds?: string[];
+  placeIds?: string[];
+  work?: boolean;
+  disclaimerOn?: boolean;
+  muteMedia?: boolean;
+  order?: string;
+  lat?: string;
+  lng?: string;
+  warnings?: string[];
+};
+export type FieldError = { field: string; message: string; code?: string };
+export type WriteResult = {
+  item?: Item;
+  errors?: FieldError[];
+  dependency?: string[];
+};
+
+function hasVisibleContent(document: ConvertedDocument | null | undefined) {
+  return (document?.content ?? []).some((node) => {
+    if (node.type !== "paragraph" || !node.content?.length)
+      return node.type !== "paragraph";
+    return node.content.some((child) => Boolean(child.text?.trim()));
+  });
+}
+
+function textPreview(content: unknown) {
+  return JSON.stringify(content)
+    .replace(/[{}\[\]"]+/g, " ")
+    .replace(/\s+/g, " ")
+    .slice(0, 150);
+}
+
+export async function listCollection(
+  collection: Collection,
+  options: ListOptions = {},
+): Promise<{ rows: CollectionRow[]; total: number }> {
+  const search = options.search ?? "";
+  const query = `%${search.trim()}%`;
+  const take = Math.min(Math.max(options.take ?? 50, 1), 100);
+  const page = Math.max(options.page ?? 1, 1);
+  const offset = (page - 1) * take;
+  if (collection === "posts") {
+    const fields: Record<string, string> = {
+      id: '"id"',
+      title: '"title"',
+      status: '"status"',
+      work: '"work"',
+      publishedAt: '"publishedAt"',
+      order: '"order"',
+    };
+    const column = fields[options.field ?? ""] ?? '"title"';
+    const sort = fields[options.sort ?? ""] ?? '"publishedAt"';
+    const dir = options.dir === "asc" ? "ASC" : "DESC";
+    const clauses = ['"title" ILIKE $1'];
+    const values: unknown[] = [query];
+    if (options.field && options.value) {
+      values.push(
+        options.op === "contains" ? `%${options.value}%` : options.value,
+      );
+      clauses.push(
+        options.op === "contains"
+          ? `${column}::text ILIKE $${values.length}`
+          : `${column}::text = $${values.length}`,
+      );
+    }
+    const where = clauses.join(" AND ");
+    const count = await getPool().query<{ count: string }>(
+      `SELECT count(*) FROM "Post" WHERE ${where}`,
+      values,
+    );
+    values.push(take, offset);
+    const result = await getPool().query<{
+      id: string;
+      title: string;
+      status: string | null;
+      publishedAt: Date;
+      content: unknown;
+    }>(
+      `SELECT "id", "title", "status", "publishedAt", "content" FROM "Post" WHERE ${where} ORDER BY ${sort} ${dir}, "id" ASC LIMIT $${values.length - 1} OFFSET $${values.length}`,
+      values,
+    );
+    return {
+      total: Number(count.rows[0].count),
+      rows: result.rows.map((row) => ({
+        id: row.id,
+        primary: row.title || "(제목 없음)",
+        secondary: `${row.status ?? "draft"} · ${row.publishedAt.toLocaleDateString("ko-KR")}`,
+        preview: textPreview(row.content),
+      })),
+    };
+  }
+  if (collection === "tags" || collection === "keywords") {
+    const table = collection === "tags" ? "Tag" : "Keyword";
+    const result = await getPool().query<{ id: string; name: string }>(
+      `SELECT "id", "name" FROM "${table}" WHERE "name" ILIKE $1 ORDER BY "name" LIMIT 500`,
+      [query],
+    );
+    return {
+      total: result.rows.length,
+      rows: result.rows.map((row) => ({
+        id: row.id,
+        primary: row.name || "(이름 없음)",
+      })),
+    };
+  }
+  const result = await getPool().query<{
+    id: string;
+    name: string;
+    lat: string;
+    lng: string;
+  }>(
+    'SELECT "id", "name", "lat", "lng" FROM "Place" WHERE "name" ILIKE $1 ORDER BY "name" LIMIT 500',
+    [query],
+  );
+  return {
+    total: result.rows.length,
+    rows: result.rows.map((row) => ({
+      id: row.id,
+      primary: row.name || "(이름 없음)",
+      secondary: `${row.lat}, ${row.lng}`,
+    })),
+  };
+}
+
+export function emptyDocument(): ConvertedDocument {
+  return {
+    type: "doc",
+    attrs: { contentVersion: 2 },
+    content: [
+      { type: "paragraph", attrs: { blockId: randomUUID() }, content: [] },
+    ],
+    footnotes: [],
+    warnings: [],
+  };
+}
+
+function iso(value: Date | string | null | undefined) {
+  return value ? new Date(value).toISOString().slice(0, 16) : "";
+}
+function errorMessage(error: unknown) {
+  return error instanceof Error
+    ? error.message
+    : "데이터베이스 작업을 완료하지 못했습니다.";
+}
+function validUrl(value: string | undefined) {
+  if (!value) return true;
+  try {
+    new URL(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function searchOptions(
+  type: "Post" | "Tag" | "Keyword" | "Place" | "Category",
+  q = "",
+): Promise<Option[]> {
+  const column = type === "Post" ? "title" : "name";
+  const result = await getPool().query<Option>(
+    `SELECT "id", "${column}" AS "label" FROM "${type}" WHERE "${column}" ILIKE $1 ORDER BY "${column}" LIMIT 20`,
+    [`%${q}%`],
+  );
+  return result.rows;
+}
+
+export async function getItem(
+  collection: EditorCollection,
+  id: string,
+): Promise<Item | null> {
+  const pool = getPool();
+  if (collection === "posts") {
+    const result = await pool.query<any>(
+      `SELECT p.*, dpc."content" AS "dashboardContent", dpc."warnings" AS "dashboardWarnings" FROM "Post" p LEFT JOIN "DashboardPostContent" dpc ON dpc."postId"=p."id" WHERE p."id"=$1`,
+      [id],
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    const keywords = await pool.query<{ id: string }>(
+      'SELECT "A" AS "id" FROM "_Keyword_posts" WHERE "B"=$1',
+      [id],
+    );
+    const places = await pool.query<{ id: string }>(
+      'SELECT "A" AS "id" FROM "_Place_posts" WHERE "B"=$1',
+      [id],
+    );
+    const legacyContent = convertLegacyDocument(row.content);
+    const dashboardContent = row.dashboardContent as ConvertedDocument | null;
+    const content =
+      hasVisibleContent(dashboardContent) || !hasVisibleContent(legacyContent)
+        ? (dashboardContent ?? legacyContent)
+        : legacyContent;
+    return {
+      id,
+      collection,
+      title: row.title,
+      publishedAt: iso(row.publishedAt),
+      status: row.status === "published" ? "published" : "draft",
+      content,
+      thumbnail: row.thumbnail ?? "",
+      externalLink: row.externalLink ?? "",
+      tagId: row.tags ?? "",
+      categoryId: row.categoryId ?? "",
+      keywordIds: keywords.rows.map((x) => x.id),
+      placeIds: places.rows.map((x) => x.id),
+      work: !!row.work,
+      disclaimerOn: !!row.disclaimerOn,
+      muteMedia: !!row.muteMedia,
+      order: row.order?.toString() ?? "",
+      warnings: (row.dashboardWarnings ?? []).map(
+        (warning: { message?: string }) => warning.message ?? String(warning),
+      ),
+    };
+  }
+  const table =
+    collection === "tags"
+      ? "Tag"
+      : collection === "keywords"
+        ? "Keyword"
+        : collection === "categories"
+          ? "Category"
+          : "Place";
+  const result = await pool.query<any>(
+    `SELECT * FROM "${table}" WHERE "id"=$1`,
+    [id],
+  );
+  const row = result.rows[0];
+  return row
+    ? {
+        id,
+        collection,
+        name: row.name ?? "",
+        lat: row.lat ?? "",
+        lng: row.lng ?? "",
+      }
+    : null;
+}
+
+function validatePost(item: Item): FieldError[] {
+  const errors: FieldError[] = [];
+  if (!item.title?.trim())
+    errors.push({ field: "title", message: "제목은 필수입니다." });
+  if (!item.publishedAt || Number.isNaN(Date.parse(item.publishedAt)))
+    errors.push({
+      field: "publishedAt",
+      message: "유효한 발행 일시를 입력하세요.",
+    });
+  if (!validUrl(item.thumbnail))
+    errors.push({ field: "thumbnail", message: "유효한 URL을 입력하세요." });
+  if (!validUrl(item.externalLink))
+    errors.push({ field: "externalLink", message: "유효한 URL을 입력하세요." });
+  if (item.order && !Number.isFinite(Number(item.order)))
+    errors.push({ field: "order", message: "순서는 숫자여야 합니다." });
+  return errors;
+}
+
+async function writePost(item: Item, id?: string): Promise<WriteResult> {
+  const errors = validatePost(item);
+  if (errors.length) return { errors };
+  const pool = getPool();
+  const client = await pool.connect();
+  const postId = id ?? randomUUID();
+  try {
+    await client.query("BEGIN");
+    const values = [
+      item.title!.trim(),
+      new Date(item.publishedAt!).toISOString(),
+      item.status ?? "draft",
+      item.thumbnail?.trim() || "",
+      item.externalLink?.trim() || "",
+      item.tagId || null,
+      item.categoryId || null,
+      !!item.work,
+      !!item.disclaimerOn,
+      !!item.muteMedia,
+      item.order ? Number(item.order) : null,
+    ];
+    if (id)
+      await client.query(
+        `UPDATE "Post" SET "title"=$1,"publishedAt"=$2,"status"=$3,"thumbnail"=$4,"externalLink"=$5,"tags"=$6,"categoryId"=$7,"work"=$8,"disclaimerOn"=$9,"muteMedia"=$10,"order"=$11 WHERE "id"=$12`,
+        [...values, id],
+      );
+    else
+      await client.query(
+        `INSERT INTO "Post" ("id","title","publishedAt","status","thumbnail","externalLink","tags","categoryId","work","disclaimerOn","muteMedia","order","content") VALUES ($12,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$13::jsonb)`,
+        [...values, postId, JSON.stringify([])],
+      );
+    const content = item.content ?? emptyDocument();
+    const legacy = await client.query<{ content: unknown }>(
+      'SELECT "content" FROM "Post" WHERE "id"=$1',
+      [postId],
+    );
+    await client.query(
+      `INSERT INTO "DashboardPostContent" ("postId","content","legacyContent","warnings") VALUES ($1,$2::jsonb,$3::jsonb,$4::jsonb) ON CONFLICT ("postId") DO UPDATE SET "content"=EXCLUDED."content", "warnings"=EXCLUDED."warnings", "updatedAt"=NOW()`,
+      [
+        postId,
+        JSON.stringify(content),
+        JSON.stringify(legacy.rows[0]?.content ?? []),
+        JSON.stringify(content.warnings ?? []),
+      ],
+    );
+    await client.query('DELETE FROM "_Keyword_posts" WHERE "B"=$1', [postId]);
+    for (const keywordId of item.keywordIds ?? [])
+      await client.query(
+        'INSERT INTO "_Keyword_posts" ("A","B") VALUES ($1,$2) ON CONFLICT DO NOTHING',
+        [keywordId, postId],
+      );
+    await client.query('DELETE FROM "_Place_posts" WHERE "B"=$1', [postId]);
+    for (const placeId of item.placeIds ?? [])
+      await client.query(
+        'INSERT INTO "_Place_posts" ("A","B") VALUES ($1,$2) ON CONFLICT DO NOTHING',
+        [placeId, postId],
+      );
+    await client.query("COMMIT");
+    return { item: (await getItem("posts", postId)) ?? undefined };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    return {
+      errors: [
+        { field: "form", message: errorMessage(error), code: "DATABASE" },
+      ],
+    };
+  } finally {
+    client.release();
+  }
+}
+
+export async function saveItem(
+  collection: EditorCollection,
+  item: Item,
+  id?: string,
+): Promise<WriteResult> {
+  if (collection === "posts") return writePost(item, id);
+  const name = item.name?.trim() ?? "";
+  const errors: FieldError[] = [];
+  if (!name) errors.push({ field: "name", message: "이름은 필수입니다." });
+  if (collection === "places") {
+    const lat = Number(item.lat),
+      lng = Number(item.lng);
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90)
+      errors.push({
+        field: "lat",
+        message: "위도는 -90에서 90 사이여야 합니다.",
+      });
+    if (!Number.isFinite(lng) || lng < -180 || lng > 180)
+      errors.push({
+        field: "lng",
+        message: "경도는 -180에서 180 사이여야 합니다.",
+      });
+  }
+  if (errors.length) return { errors };
+  const pool = getPool();
+  const table =
+    collection === "tags"
+      ? "Tag"
+      : collection === "keywords"
+        ? "Keyword"
+        : collection === "categories"
+          ? "Category"
+          : "Place";
+  const itemId = id ?? randomUUID();
+  try {
+    if (collection === "places") {
+      const params = [name, item.lat ?? "", item.lng ?? ""];
+      if (id)
+        await pool.query(
+          'UPDATE "Place" SET "name"=$1,"lat"=$2,"lng"=$3 WHERE "id"=$4',
+          [...params, id],
+        );
+      else
+        await pool.query(
+          'INSERT INTO "Place" ("id","name","lat","lng") VALUES ($4,$1,$2,$3)',
+          [...params, itemId],
+        );
+    } else if (id)
+      await pool.query(`UPDATE "${table}" SET "name"=$1 WHERE "id"=$2`, [
+        name,
+        id,
+      ]);
+    else
+      await pool.query(`INSERT INTO "${table}" ("id","name") VALUES ($1,$2)`, [
+        itemId,
+        name,
+      ]);
+    return { item: (await getItem(collection, itemId)) ?? undefined };
+  } catch (error) {
+    return {
+      errors: [
+        { field: "form", message: errorMessage(error), code: "DATABASE" },
+      ],
+    };
+  }
+}
+
+export async function deleteItem(
+  collection: EditorCollection,
+  id: string,
+): Promise<WriteResult> {
+  const pool = getPool();
+  try {
+    if (collection === "tags") {
+      const rows = await pool.query<Option>(
+        'SELECT "id", "title" AS "label" FROM "Post" WHERE "tags"=$1 LIMIT 10',
+        [id],
+      );
+      if (rows.rows.length)
+        return { dependency: rows.rows.map((x) => x.label) };
+    }
+    if (collection === "keywords" || collection === "places") {
+      const table =
+        collection === "keywords" ? "_Keyword_posts" : "_Place_posts";
+      const rows = await pool.query<Option>(
+        `SELECT p."id", p."title" AS "label" FROM "${table}" r JOIN "Post" p ON p."id"=r."B" WHERE r."A"=$1 LIMIT 10`,
+        [id],
+      );
+      if (rows.rows.length)
+        return { dependency: rows.rows.map((x) => x.label) };
+    }
+    const table =
+      collection === "posts"
+        ? "Post"
+        : collection === "tags"
+          ? "Tag"
+          : collection === "keywords"
+            ? "Keyword"
+            : collection === "categories"
+              ? "Category"
+              : "Place";
+    await pool.query(`DELETE FROM "${table}" WHERE "id"=$1`, [id]);
+    return {};
+  } catch (error) {
+    return {
+      errors: [
+        { field: "form", message: errorMessage(error), code: "DATABASE" },
+      ],
+    };
+  }
+}

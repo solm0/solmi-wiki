@@ -15,6 +15,7 @@ coverage
 
 # next.js
 front/.next
+dashboard/.next
 
 # production
 
@@ -37,6 +38,8 @@ yarn-error.log*
 next-env.d.ts
 
 front/public/data/*.json
+dashboard/reports/*.json
+front/public/data-v2/
 .vercel
 
 # keystone

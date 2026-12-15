@@ -1,0 +1,125 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+
+type Kind = "Post" | "Tag" | "Keyword" | "Place" | "Category";
+type Option = { id: string; label: string };
+const paths: Record<Kind, string> = {
+  Post: "posts",
+  Tag: "tags",
+  Keyword: "keywords",
+  Place: "places",
+  Category: "categories",
+};
+export function RelationshipSelector({
+  label,
+  type,
+  ids,
+  onChange,
+  multiple = true,
+  onNavigate,
+}: {
+  label: string;
+  type: Kind;
+  ids: string[];
+  onChange: (ids: string[]) => void;
+  multiple?: boolean;
+  onNavigate?: (href: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [options, setOptions] = useState<Option[]>([]);
+  const [selected, setSelected] = useState<Option[]>([]);
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLLabelElement>(null);
+  useEffect(() => {
+    if (!ids.length) {
+      setSelected([]);
+      return;
+    }
+    fetch(`/api/relations?type=${type}&ids=${ids.join(",")}`)
+      .then((r) => r.json())
+      .then(setSelected);
+  }, [type, ids.join(",")]);
+  useEffect(() => {
+    const timer = setTimeout(
+      () =>
+        fetch(`/api/relations?type=${type}&q=${encodeURIComponent(query)}`)
+          .then((r) => r.json())
+          .then(setOptions),
+      120,
+    );
+    return () => clearTimeout(timer);
+  }, [type, query]);
+  useEffect(() => {
+    const close = (event: MouseEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
+  const add = (option: Option) => {
+    const next = multiple ? [...new Set([...ids, option.id])] : [option.id];
+    onChange(next);
+    setQuery("");
+  };
+  return (
+    <label className="field relationship" ref={root}>
+      <span>{label}</span>
+      <input
+        value={query}
+        onFocus={() => setOpen(true)}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setOpen(true);
+        }}
+        placeholder={`${label} 검색`}
+      />
+      <div className="chips">
+        {selected.map((option) => (
+          <span className="chip" key={option.id}>
+            {type === "Tag" || type === "Keyword" || type === "Category" ? (
+              <Link
+                href={`/${paths[type]}/${option.id}`}
+                onClick={(event) => {
+                  if (!onNavigate) return;
+                  event.preventDefault();
+                  onNavigate(`/${paths[type]}/${option.id}`);
+                }}
+              >
+                {option.label}
+              </Link>
+            ) : (
+              <span>{option.label}</span>
+            )}
+            <button
+              type="button"
+              aria-label={`${option.label} 제거`}
+              onClick={() => onChange(ids.filter((id) => id !== option.id))}
+            >
+              ×
+            </button>
+          </span>
+        ))}
+      </div>
+      {open && (
+        <div className="selector-options">
+          {options
+            .filter((option) => !ids.includes(option.id))
+            .map((option) => (
+              <button
+                type="button"
+                key={option.id}
+                onClick={() => {
+                  add(option);
+                  setOpen(false);
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
+        </div>
+      )}
+    </label>
+  );
+}

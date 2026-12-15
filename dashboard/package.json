@@ -1,0 +1,43 @@
+{
+  "name": "solmi-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3002",
+    "build": "next build",
+    "start": "next start -p 3002",
+    "typecheck": "tsc --noEmit",
+    "audit:legacy": "tsx scripts/audit-legacy-content.ts",
+    "export:public": "tsx scripts/export-public-data.ts"
+  },
+  "dependencies": {
+    "@tiptap/core": "^3.20.0",
+    "@tiptap/extension-document": "^3.20.0",
+    "@tiptap/extension-link": "^3.35.2",
+    "@tiptap/extension-paragraph": "^3.20.0",
+    "@tiptap/extension-placeholder": "^3.35.2",
+    "@tiptap/extension-subscript": "^3.35.2",
+    "@tiptap/extension-superscript": "^3.35.2",
+    "@tiptap/extension-text": "^3.20.0",
+    "@tiptap/extension-text-align": "^3.35.2",
+    "@tiptap/extension-underline": "^3.35.2",
+    "@tiptap/react": "^3.20.0",
+    "@tiptap/starter-kit": "^3.35.2",
+    "dotenv": "^17.2.0",
+    "lucide-react": "^0.519.0",
+    "next": "16.0.10",
+    "pg": "^8.16.3",
+    "react": "19.2.1",
+    "react-dom": "19.2.1",
+    "zod": "^4.1.5"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.0",
+    "@types/pg": "^8.15.5",
+    "@types/react": "^19.1.11",
+    "@types/react-dom": "^19.1.7",
+    "prettier": "^3.10.3",
+    "tsx": "^4.20.5",
+    "typescript": "^5.9.2"
+  }
+}
