@@ -211,6 +211,7 @@ export function ContentEditor({
   const [showAllBlocks, setShowAllBlocks] = useState(false);
   const [remoteBlocks, setRemoteBlocks] = useState<LinkableBlock[]>([]);
   const [toolbarMenu, setToolbarMenu] = useState<"heading" | "list" | "align" | "more" | null>(null);
+  const [toolbarMenuPosition, setToolbarMenuPosition] = useState<{ left: number; top: number } | null>(null);
   const [slashPopover, setSlashPopover] = useState<SlashPopover | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [contentHeight, setContentHeight] = useState<number>();
@@ -319,7 +320,10 @@ export function ContentEditor({
   }, [internalLinkPopover]);
   useEffect(() => {
     const closeMenus = (event: PointerEvent) => {
-      if (!(event.target as HTMLElement).closest(".toolbar-menu")) setToolbarMenu(null);
+      if (!(event.target as HTMLElement).closest(".toolbar-menu")) {
+        setToolbarMenu(null);
+        setToolbarMenuPosition(null);
+      }
     };
     document.addEventListener("pointerdown", closeMenus);
     return () => document.removeEventListener("pointerdown", closeMenus);
@@ -418,6 +422,7 @@ export function ContentEditor({
     chain.insertContent(content).run();
     setSlashPopover(null);
     setToolbarMenu(null);
+    setToolbarMenuPosition(null);
   };
   const startResize = (event: React.PointerEvent<HTMLButtonElement>) => {
     event.preventDefault();
@@ -442,8 +447,24 @@ export function ContentEditor({
     </button>
   );
   const menuItem = (label: string, action: () => void) => (
-    <button type="button" className="toolbar-menu-item" onMouseDown={(event) => { event.preventDefault(); action(); setToolbarMenu(null); }}>{label}</button>
+    <button type="button" className="toolbar-menu-item" onMouseDown={(event) => { event.preventDefault(); action(); setToolbarMenu(null); setToolbarMenuPosition(null); }}>{label}</button>
   );
+  const toggleToolbarMenu = (
+    menu: "heading" | "list" | "align" | "more",
+    button: HTMLButtonElement,
+  ) => {
+    if (toolbarMenu === menu) {
+      setToolbarMenu(null);
+      setToolbarMenuPosition(null);
+      return;
+    }
+    const rect = button.getBoundingClientRect();
+    setToolbarMenu(menu);
+    setToolbarMenuPosition({
+      left: Math.min(Math.max(12, rect.left), window.innerWidth - 172),
+      top: rect.bottom + 6,
+    });
+  };
   const legacy = (original.current.content ?? []).filter((node: any) =>
     ["legacyNode", "unsupportedLegacyNode"].includes(node.type),
   );
@@ -466,7 +487,7 @@ export function ContentEditor({
       {expanded && <div className="content-expand-backdrop" onClick={() => setExpanded(false)} />}
     <div className={`content-editor${hasInvalidLink || validationError ? " has-invalid-link" : ""}${validationError ? " has-place-error" : ""}${linkPopover ? " link-popover-open" : ""}${expanded ? " is-expanded" : ""}`} style={contentHeight && !expanded ? { height: contentHeight } : undefined}>
       {!readOnly && <div className="editor-tools" aria-label="Content editor toolbar"><div className="toolbar-group toolbar-primary">
-        <div className="toolbar-menu"><button type="button" data-tooltip="heading" aria-label="heading" className={toolbarMenu === "heading" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); setToolbarMenu(toolbarMenu === "heading" ? null : "heading"); }}><Heading /><ChevronDown className="toolbar-chevron" /></button>{toolbarMenu === "heading" && <div className="toolbar-dropdown">{menuItem("Paragraph", () => editor.chain().focus().setParagraph().run())}{menuItem("Heading 2", () => editor.chain().focus().toggleHeading({ level: 2 }).run())}{menuItem("Heading 3", () => editor.chain().focus().toggleHeading({ level: 3 }).run())}{menuItem("Heading 4", () => editor.chain().focus().toggleHeading({ level: 4 }).run())}</div>}</div>
+        <div className="toolbar-menu"><button type="button" data-tooltip="heading" aria-label="heading" className={toolbarMenu === "heading" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); toggleToolbarMenu("heading", event.currentTarget); }}><Heading /><ChevronDown className="toolbar-chevron" /></button>{toolbarMenu === "heading" && <div className="toolbar-dropdown" style={toolbarMenuPosition ?? undefined}>{menuItem("Paragraph", () => editor.chain().focus().setParagraph().run())}{menuItem("Heading 2", () => editor.chain().focus().toggleHeading({ level: 2 }).run())}{menuItem("Heading 3", () => editor.chain().focus().toggleHeading({ level: 3 }).run())}{menuItem("Heading 4", () => editor.chain().focus().toggleHeading({ level: 4 }).run())}</div>}</div>
         {button(
           "bold",
           () => editor.chain().focus().toggleBold().run(),
@@ -498,7 +519,7 @@ export function ContentEditor({
           editor.isActive("link"),
         )}
         <button type="button" className={`internal-link-button${editor.isActive("internalLink") ? " active" : ""}`} data-tooltip="internal link" aria-label="internal link" onMouseDown={(event) => { event.preventDefault(); openInternalLinkPopover(); }}><FileSymlink /></button>
-        <div className="toolbar-menu"><button type="button" data-tooltip="list" aria-label="list" className={editor.isActive("bulletList") || editor.isActive("orderedList") || toolbarMenu === "list" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); setToolbarMenu(toolbarMenu === "list" ? null : "list"); }}><List /><ChevronDown className="toolbar-chevron" /></button>{toolbarMenu === "list" && <div className="toolbar-dropdown">{menuItem("Bullet list", () => editor.chain().focus().toggleBulletList().run())}{menuItem("Ordered list", () => editor.chain().focus().toggleOrderedList().run())}</div>}</div>
+        <div className="toolbar-menu"><button type="button" data-tooltip="list" aria-label="list" className={editor.isActive("bulletList") || editor.isActive("orderedList") || toolbarMenu === "list" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); toggleToolbarMenu("list", event.currentTarget); }}><List /><ChevronDown className="toolbar-chevron" /></button>{toolbarMenu === "list" && <div className="toolbar-dropdown" style={toolbarMenuPosition ?? undefined}>{menuItem("Bullet list", () => editor.chain().focus().toggleBulletList().run())}{menuItem("Ordered list", () => editor.chain().focus().toggleOrderedList().run())}</div>}</div>
         {button(
           "subscript",
           () => editor.chain().focus().toggleSubscript().run(),
@@ -517,8 +538,8 @@ export function ContentEditor({
         {button("—", () =>
           editor.chain().focus().setHorizontalRule().run(),
         )}
-        </div><div className="toolbar-group toolbar-fixed"><div className="toolbar-menu"><button type="button" data-tooltip="text align" aria-label="text align" className={toolbarMenu === "align" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); setToolbarMenu(toolbarMenu === "align" ? null : "align"); }}><AlignLeft /><ChevronDown className="toolbar-chevron" /></button>{toolbarMenu === "align" && <div className="toolbar-dropdown toolbar-icon-dropdown">{button("align left", () => editor.chain().focus().setTextAlign("left").run(), editor.getAttributes("paragraph").textAlign === "left")}{button("align center", () => editor.chain().focus().setTextAlign("center").run(), editor.getAttributes("paragraph").textAlign === "center")}{button("align right", () => editor.chain().focus().setTextAlign("right").run(), editor.getAttributes("paragraph").textAlign === "right")}</div>}</div></div><div className="toolbar-group toolbar-fixed">
-        <div className="toolbar-menu"><button type="button" data-tooltip="more" aria-label="more" className={toolbarMenu === "more" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); setToolbarMenu(toolbarMenu === "more" ? null : "more"); }}><Ellipsis /></button>{toolbarMenu === "more" && <div className="toolbar-dropdown">{menuItem("Code block", () => insertBlock("codeBlock"))}{menuItem("Place", () => insertBlock("place"))}{menuItem("Quote", () => insertBlock("quote"))}{menuItem("Notice", () => insertBlock("notice"))}{menuItem("Carousel", () => insertBlock("carousel"))}{menuItem("Embed", () => insertBlock("embed"))}{menuItem("Component preview", () => insertBlock("componentPreview"))}{menuItem("Layout", () => insertBlock("layout"))}</div>}</div></div>
+        </div><div className="toolbar-group toolbar-fixed"><div className="toolbar-menu"><button type="button" data-tooltip="text align" aria-label="text align" className={toolbarMenu === "align" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); toggleToolbarMenu("align", event.currentTarget); }}><AlignLeft /><ChevronDown className="toolbar-chevron" /></button>{toolbarMenu === "align" && <div className="toolbar-dropdown toolbar-icon-dropdown" style={toolbarMenuPosition ?? undefined}>{button("align left", () => editor.chain().focus().setTextAlign("left").run(), editor.getAttributes("paragraph").textAlign === "left")}{button("align center", () => editor.chain().focus().setTextAlign("center").run(), editor.getAttributes("paragraph").textAlign === "center")}{button("align right", () => editor.chain().focus().setTextAlign("right").run(), editor.getAttributes("paragraph").textAlign === "right")}</div>}</div></div><div className="toolbar-group toolbar-fixed">
+        <div className="toolbar-menu"><button type="button" data-tooltip="more" aria-label="more" className={toolbarMenu === "more" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); toggleToolbarMenu("more", event.currentTarget); }}><Ellipsis /></button>{toolbarMenu === "more" && <div className="toolbar-dropdown" style={toolbarMenuPosition ?? undefined}>{menuItem("Code block", () => insertBlock("codeBlock"))}{menuItem("Place", () => insertBlock("place"))}{menuItem("Quote", () => insertBlock("quote"))}{menuItem("Notice", () => insertBlock("notice"))}{menuItem("Carousel", () => insertBlock("carousel"))}{menuItem("Embed", () => insertBlock("embed"))}{menuItem("Component preview", () => insertBlock("componentPreview"))}{menuItem("Layout", () => insertBlock("layout"))}</div>}</div></div>
       </div>}
       <div className="content-scroll-area">
         <EditorContent

@@ -380,9 +380,9 @@ function SchemaFields({
   onNavigate: (href: string) => void;
   resetToken: number;
 }) {
-  const fields = editorSchemas[draft.collection].fields.filter(
-    (field) => (!field.editOnly || !create) && !(draft.collection === "posts" && field.key === "placeIds"),
-  );
+  const fields = editorSchemas[draft.collection].fields
+    .filter((field) => !field.editOnly || !create)
+    .sort((a, b) => Number(Boolean(a.readOnly)) - Number(Boolean(b.readOnly)));
   const groups = fields.reduce<{ fields: EditorField[]; row?: string }[]>(
     (rows, field) => {
       const previous = rows.at(-1);

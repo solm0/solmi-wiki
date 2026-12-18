@@ -57,6 +57,7 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       type: "copy",
       width: "full",
       editOnly: true,
+      readOnly: true,
     },
     {
       key: "publishedAt",
@@ -172,6 +173,7 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       type: "copy",
       width: "full",
       editOnly: true,
+      readOnly: true,
     },
   ] },
   keywords: { readOnly: true, fields: [
@@ -182,6 +184,7 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       type: "copy",
       width: "full",
       editOnly: true,
+      readOnly: true,
     },
   ] },
   places: { fields: [
@@ -192,6 +195,7 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       type: "copy",
       width: "full",
       editOnly: true,
+      readOnly: true,
     },
     {
       key: "lat",
@@ -226,6 +230,7 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       type: "copy",
       width: "full",
       editOnly: true,
+      readOnly: true,
     },
   ] },
 };

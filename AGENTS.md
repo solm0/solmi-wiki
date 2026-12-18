@@ -14,3 +14,7 @@
   within the component, validate on Post save; then mark both the relevant block
   and the Content editor border as invalid. Do not show a block error before a
   Post save has failed.
+- In dashboard schemas, `readOnly: true` means keep the field visible but
+  non-editable. Relationship fields must use the same read-only presentation as
+  Keywords: no search input, no removal controls, and the existing read-only
+  treatment. Keep read-only fields after all editable fields in the form.
