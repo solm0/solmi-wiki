@@ -13,6 +13,8 @@ export type EditorWidth = "full" | "half" | "fifth";
 export type EditorField = {
   key: string;
   label: string;
+  /** Optional helper text rendered beneath the field label. */
+  description?: string;
   type: EditorFieldType;
   width: EditorWidth;
   required?: boolean;
@@ -68,7 +70,7 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
     },
     {
       key: "tagId",
-      label: "Tag",
+      label: "Topic tag",
       type: "relationship",
       width: "half",
       row: "taxonomy",
@@ -94,10 +96,17 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       readOnly: true,
     },
     { key: "content", label: "Content", type: "document", width: "full" },
-    { key: "thumbnail", label: "Thumbnail", type: "text", width: "full" },
+    { 
+      key: "thumbnail",
+      label: "Thumbnail",
+      type: "text",
+      width: "full",
+      description: "This applies only to 'work' type posts.",
+    },
     {
       key: "externalLink",
       label: "External link",
+      description: "This applies only to 'work' type posts.",
       type: "text",
       width: "full",
     },
@@ -119,6 +128,7 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
     {
       key: "disclaimerOn",
       label: "Disclaimer on",
+      description: "Are you feeling unsure about this piece?",
       type: "checkbox",
       width: "full",
       row: "flags",
@@ -157,6 +167,7 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
     {
       key: "lat",
       label: "Latitude",
+      description: "-90 ~ 90",
       type: "text",
       width: "half",
       row: "coordinates",
@@ -165,6 +176,7 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
     {
       key: "lng",
       label: "Longitude",
+      description: "-180 ~ 180",
       type: "text",
       width: "half",
       row: "coordinates",

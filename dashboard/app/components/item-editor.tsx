@@ -257,6 +257,7 @@ function TextField({
   type = "text",
   required = false,
   readOnly = false,
+  description,
 }: {
   label: string;
   value: unknown;
@@ -266,10 +267,12 @@ function TextField({
   type?: string;
   required?: boolean;
   readOnly?: boolean;
+  description?: string;
 }) {
   return (
     <label className="field">
       <span>{label}</span>
+      <FieldDescription>{description}</FieldDescription>
       <input
         type={type}
         value={String(value ?? "")}
@@ -281,7 +284,11 @@ function TextField({
     </label>
   );
 }
-function CopyField({ label, value }: { label: string; value: string }) {
+function FieldDescription({ children }: { children?: string }) {
+  return children ? <small className="field-description">{children}</small> : null;
+}
+
+function CopyField({ label, value, description }: { label: string; value: string; description?: string }) {
   const [copied, setCopied] = useState(false);
   async function copyValue() {
     try {
@@ -295,6 +302,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
   return (
     <div className="field">
       <span>{label}</span>
+      <FieldDescription>{description}</FieldDescription>
       <button type="button" className="copy-field" onClick={copyValue}>
         <span>{value}</span>
         <b aria-live="polite">{copied ? "Copied" : ""}</b>
@@ -398,11 +406,12 @@ function SchemaField({
     ? { onMouseOverCapture: (event: React.MouseEvent) => event.stopPropagation() }
     : {};
   if (field.type === "copy")
-    return <CopyField label={field.label} value={String(draft.id ?? "")} />;
+    return <CopyField label={field.label} value={String(draft.id ?? "")} description={field.description} />;
   if (field.type === "document")
     return (
       <div className={readOnly ? "field readonly-field" : "field"} {...blockHover}>
         <span>{field.label}</span>
+        <FieldDescription>{field.description}</FieldDescription>
         <ContentEditor
           value={draft.content ?? { type: "doc", content: [] }}
           onChange={(content) => set(field.key, content)}
@@ -417,6 +426,7 @@ function SchemaField({
       <div className={`field-wrap${readOnly ? " readonly-field" : ""}`} {...blockHover}>
       <RelationshipSelector
         label={field.label}
+        description={field.description}
         type={field.relation}
         ids={ids}
         multiple={field.multiple}
@@ -431,7 +441,8 @@ function SchemaField({
   }
   if (field.type === "checkbox")
     return (
-      <label className={readOnly ? "check readonly-field" : "check"} {...blockHover}>
+      <div className={`field-wrap${readOnly ? " readonly-field" : ""}`} {...blockHover}>
+      <label className="check">
         <input
           type="checkbox"
           checked={Boolean(draft[field.key])}
@@ -440,11 +451,14 @@ function SchemaField({
         />
         {field.label}
       </label>
+      <FieldDescription>{field.description}</FieldDescription>
+      </div>
     );
   if (field.type === "segmented")
     return (
       <label className={readOnly ? "field readonly-field" : "field"} {...blockHover}>
         <span>{field.label}</span>
+        <FieldDescription>{field.description}</FieldDescription>
         <div className="status-toggle">
           {field.options?.map((option) => (
             <button
@@ -464,6 +478,7 @@ function SchemaField({
     <div className={`field-wrap${readOnly ? " readonly-field" : ""}`} {...blockHover}>
       <TextField
       label={field.label}
+      description={field.description}
       name={field.key}
       type={
         field.type === "datetime"

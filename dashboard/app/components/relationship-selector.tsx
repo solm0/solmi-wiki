@@ -14,6 +14,7 @@ const paths: Record<Kind, string> = {
 };
 export function RelationshipSelector({
   label,
+  description,
   type,
   ids,
   onChange,
@@ -22,6 +23,7 @@ export function RelationshipSelector({
   readOnly = false,
 }: {
   label: string;
+  description?: string;
   type: Kind;
   ids: string[];
   onChange: (ids: string[]) => void;
@@ -69,6 +71,7 @@ export function RelationshipSelector({
   return (
     <label className="field relationship" ref={root}>
       <span>{label}</span>
+      {description && <small className="field-description">{description}</small>}
       {!readOnly && <input
         value={query}
         onFocus={() => setOpen(true)}
