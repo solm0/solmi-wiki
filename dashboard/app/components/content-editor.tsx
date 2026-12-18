@@ -1,5 +1,6 @@
 "use client";
 
+import { Extension } from "@tiptap/core";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
 import Subscript from "@tiptap/extension-subscript";
@@ -8,7 +9,11 @@ import TextAlign from "@tiptap/extension-text-align";
 import Underline from "@tiptap/extension-underline";
 import StarterKit from "@tiptap/starter-kit";
 import { EditorContent, useEditor } from "@tiptap/react";
-import { useEffect, useRef, useState } from "react";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { AlignCenter, AlignLeft, AlignRight, Bold, ChevronDown, Code2, Ellipsis, Expand, GripHorizontal, Heading, Italic, Link as LinkIcon, Link2Off, List, ListOrdered, Minimize2, Quote, Strikethrough, Subscript as SubscriptIcon, Superscript as SuperscriptIcon, Underline as UnderlineIcon } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { isValidUrl } from "@/lib/editor-validation";
 import { legacyBlockExtensions } from "./legacy-block-nodes";
 
 type DocumentValue = {
@@ -16,6 +21,53 @@ type DocumentValue = {
   footnotes?: unknown[];
   warnings?: unknown[];
 };
+
+type LinkPopover = {
+  href: string;
+  position: { left: number; top: number };
+  existing: boolean;
+};
+type SlashPopover = { query: string; from: number; position: { left: number; top: number } };
+
+type TemporarySelection = { from: number; to: number } | null;
+const temporaryLinkSelectionKey = new PluginKey<TemporarySelection>(
+  "temporaryLinkSelection",
+);
+const temporaryLinkSelection = Extension.create({
+  name: "temporaryLinkSelection",
+  addProseMirrorPlugins() {
+    return [
+      new Plugin<TemporarySelection>({
+        key: temporaryLinkSelectionKey,
+        state: {
+          init: () => null,
+          apply(transaction, selection) {
+            const next = transaction.getMeta(temporaryLinkSelectionKey);
+            if (next !== undefined) return next;
+            return selection
+              ? {
+                  from: transaction.mapping.map(selection.from),
+                  to: transaction.mapping.map(selection.to),
+                }
+              : null;
+          },
+        },
+        props: {
+          decorations(state) {
+            const selection = temporaryLinkSelectionKey.getState(state);
+            return selection && selection.from < selection.to
+              ? DecorationSet.create(state.doc, [
+                  Decoration.inline(selection.from, selection.to, {
+                    class: "link-popover-selection",
+                  }),
+                ])
+              : null;
+          },
+        },
+      }),
+    ];
+  },
+});
 
 const editableNodeTypes = new Set([
   "paragraph",
@@ -45,6 +97,15 @@ const editableMarks = new Set([
   "subscript",
   "superscript",
 ]);
+
+const toolbarIcons: Record<string, ReactNode> = {
+  bold: <Bold />, italic: <Italic />, underline: <UnderlineIcon />,
+  strike: <Strikethrough />, code: <Code2 />, subscript: <SubscriptIcon />,
+  superscript: <SuperscriptIcon />, "bullet list": <List />,
+  "ordered list": <ListOrdered />, "block quote": <Quote />, link: <LinkIcon />,
+  "align left": <AlignLeft />, "align center": <AlignCenter />, "align right": <AlignRight />,
+  heading: <Heading />,
+};
 
 function editableDocument(value: DocumentValue) {
   const clean = (node: any): any | null => {
@@ -82,19 +143,44 @@ function editableDocument(value: DocumentValue) {
   };
 }
 
+function hasInvalidDocumentLink(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(hasInvalidDocumentLink);
+  if (!value || typeof value !== "object") return false;
+  const node = value as { marks?: unknown; content?: unknown };
+  if (
+    Array.isArray(node.marks) &&
+    node.marks.some(
+      (mark: any) => mark?.type === "link" && !isValidUrl(String(mark.attrs?.href ?? "")),
+    )
+  )
+    return true;
+  return hasInvalidDocumentLink(node.content);
+}
+
 export function ContentEditor({
   value,
   onChange,
+  onValidationChange,
   readOnly = false,
 }: {
   value: object;
   onChange: (value: object) => void;
+  onValidationChange?: (message?: string) => void;
   readOnly?: boolean;
 }) {
   const original = useRef(value as DocumentValue);
   const seeded = useRef(false);
   const readyForUserChanges = useRef(false);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const [, setSelectionVersion] = useState(0);
+  const [linkPopover, setLinkPopover] = useState<LinkPopover | null>(null);
+  const [toolbarMenu, setToolbarMenu] = useState<"heading" | "list" | "align" | "more" | null>(null);
+  const [slashPopover, setSlashPopover] = useState<SlashPopover | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [contentHeight, setContentHeight] = useState<number>();
+  const [hasInvalidLink, setHasInvalidLink] = useState(() =>
+    hasInvalidDocumentLink(value),
+  );
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
@@ -110,6 +196,7 @@ export function ContentEditor({
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       Link.configure({ openOnClick: false }),
       Placeholder.configure({ placeholder: "Start writing…" }),
+      temporaryLinkSelection,
       ...legacyBlockExtensions,
     ],
     content: editableDocument(value as DocumentValue),
@@ -120,6 +207,9 @@ export function ContentEditor({
       // user edit and must not mark the dashboard form as dirty.
       if (!readyForUserChanges.current) return;
       const json = editor.getJSON() as { content?: unknown[] };
+      const invalidLink = hasInvalidDocumentLink(json);
+      setHasInvalidLink(invalidLink);
+      onValidationChange?.(invalidLink ? "Enter a valid URL." : undefined);
       const legacy = (original.current.content ?? []).filter((node: any) =>
         ["legacyNode", "unsupportedLegacyNode", "legacyPlace"].includes(
           node.type,
@@ -132,6 +222,13 @@ export function ContentEditor({
         footnotes: original.current.footnotes ?? [],
         warnings: original.current.warnings ?? [],
       });
+      const { $from, from } = editor.state.selection;
+      const before = $from.parent.textBetween(0, $from.parentOffset, "\n", "\n");
+      const match = before.match(/\/([^\s/]*)$/);
+      if (match) {
+        const coords = editor.view.coordsAtPos(from);
+        setSlashPopover({ query: match[1].toLowerCase(), from: from - match[0].length, position: { left: Math.max(12, coords.left), top: coords.bottom + 8 } });
+      } else setSlashPopover(null);
     },
   });
   useEffect(() => {
@@ -148,18 +245,102 @@ export function ContentEditor({
   useEffect(() => {
     editor?.setEditable(!readOnly);
   }, [editor, readOnly]);
+  useEffect(() => {
+    if (!linkPopover) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!popoverRef.current?.contains(event.target as Node)) saveLink();
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  // saveLink deliberately reads the current editor selection when dismissal occurs.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkPopover]);
+  useEffect(() => {
+    const closeMenus = (event: PointerEvent) => {
+      if (!(event.target as HTMLElement).closest(".toolbar-menu")) setToolbarMenu(null);
+    };
+    document.addEventListener("pointerdown", closeMenus);
+    return () => document.removeEventListener("pointerdown", closeMenus);
+  }, []);
   if (!editor) return null;
+
+  const openLinkPopover = () => {
+    const { from, to } = editor.state.selection;
+    if (from === to && !editor.isActive("link")) return;
+    const coords = editor.view.coordsAtPos(to);
+    const width = 288;
+    const margin = 12;
+    editor.view.dispatch(
+      editor.state.tr.setMeta(temporaryLinkSelectionKey, { from, to }),
+    );
+    setLinkPopover({
+      href: editor.getAttributes("link").href ?? "",
+      existing: editor.isActive("link"),
+      position: {
+        left: Math.min(Math.max(margin, coords.left), window.innerWidth - width - margin),
+        top: Math.min(Math.max(margin, coords.bottom + 8), window.innerHeight - 116),
+      },
+    });
+  };
+  const clearTemporaryLinkSelection = () => {
+    editor.view.dispatch(editor.state.tr.setMeta(temporaryLinkSelectionKey, null));
+  };
+  const saveLink = () => {
+    if (!linkPopover) return;
+    const href = linkPopover.href.trim();
+    if (!href) {
+      editor.chain().focus().extendMarkRange("link").unsetLink().run();
+      clearTemporaryLinkSelection();
+      setLinkPopover(null);
+      return;
+    }
+    editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
+    clearTemporaryLinkSelection();
+    setLinkPopover(null);
+  };
+  const removeLink = () => {
+    editor.chain().focus().extendMarkRange("link").unsetLink().run();
+    clearTemporaryLinkSelection();
+    setLinkPopover(null);
+  };
+  const insertBlock = (type: "codeBlock" | "quote" | "notice" | "carousel" | "embed" | "componentPreview" | "layout") => {
+    const content = type === "codeBlock" ? { type, attrs: { blockId: crypto.randomUUID() } }
+      : type === "quote" ? { type, attrs: { blockId: crypto.randomUUID(), attribution: "" }, content: [{ type: "paragraph" }] }
+      : type === "notice" ? { type, attrs: { blockId: crypto.randomUUID(), intent: "info" }, content: [{ type: "paragraph" }] }
+      : type === "carousel" ? { type, attrs: { blockId: crypto.randomUUID(), items: [] } }
+      : type === "embed" ? { type, attrs: { blockId: crypto.randomUUID(), src: "", aspectRatio: "video" } }
+      : type === "componentPreview" ? { type, attrs: { blockId: crypto.randomUUID(), componentName: "" } }
+      : { type, attrs: { blockId: crypto.randomUUID(), columns: [1, 1] }, content: [{ type: "layoutArea", attrs: { blockId: crypto.randomUUID() }, content: [{ type: "paragraph" }] }, { type: "layoutArea", attrs: { blockId: crypto.randomUUID() }, content: [{ type: "paragraph" }] }] };
+    const chain = editor.chain().focus();
+    if (slashPopover) chain.deleteRange({ from: slashPopover.from, to: editor.state.selection.from });
+    chain.insertContent(content).run();
+    setSlashPopover(null);
+    setToolbarMenu(null);
+  };
+  const startResize = (event: React.PointerEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    const startY = event.clientY;
+    const startHeight = event.currentTarget.closest(".content-editor")?.getBoundingClientRect().height ?? 0;
+    const move = (moveEvent: PointerEvent) => setContentHeight(Math.max(260, startHeight + moveEvent.clientY - startY));
+    const end = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", end); };
+    addEventListener("pointermove", move); addEventListener("pointerup", end);
+  };
   const button = (label: string, action: () => void, active = false) => (
     <button
       type="button"
       className={active ? "active" : ""}
+      data-tooltip={label}
+      aria-label={label}
       onMouseDown={(event) => {
         event.preventDefault();
         action();
       }}
     >
-      {label}
+      {toolbarIcons[label] ?? label}
     </button>
+  );
+  const menuItem = (label: string, action: () => void) => (
+    <button type="button" className="toolbar-menu-item" onMouseDown={(event) => { event.preventDefault(); action(); setToolbarMenu(null); }}>{label}</button>
   );
   const legacy = (original.current.content ?? []).filter((node: any) =>
     ["legacyNode", "unsupportedLegacyNode", "legacyPlace"].includes(node.type),
@@ -173,147 +354,119 @@ export function ContentEditor({
         : "paragraph";
 
   return (
-    <div className="content-editor">
-      {!readOnly && <div className="editor-tools" aria-label="Content editor toolbar">
-        <select
-          aria-label="Text style"
-          value={style}
-          onChange={(event) => {
-            const value = event.target.value;
-            if (value === "paragraph")
-              editor.chain().focus().setParagraph().run();
-            else
-              editor
-                .chain()
-                .focus()
-                .toggleHeading({ level: Number(value.slice(1)) as 2 | 3 | 4 })
-                .run();
-          }}
-        >
-          <option value="paragraph">Paragraph</option>
-          <option value="h2">Heading 2</option>
-          <option value="h3">Heading 3</option>
-          <option value="h4">Heading 4</option>
-        </select>
+    <>
+      {expanded && <div className="content-expand-backdrop" onClick={() => setExpanded(false)} />}
+    <div className={`content-editor${hasInvalidLink ? " has-invalid-link" : ""}${linkPopover ? " link-popover-open" : ""}${expanded ? " is-expanded" : ""}`} style={contentHeight && !expanded ? { height: contentHeight } : undefined}>
+      {!readOnly && <div className="editor-tools" aria-label="Content editor toolbar"><div className="toolbar-group toolbar-primary">
+        <div className="toolbar-menu"><button type="button" data-tooltip="heading" aria-label="heading" className={toolbarMenu === "heading" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); setToolbarMenu(toolbarMenu === "heading" ? null : "heading"); }}><Heading /><ChevronDown className="toolbar-chevron" /></button>{toolbarMenu === "heading" && <div className="toolbar-dropdown">{menuItem("Paragraph", () => editor.chain().focus().setParagraph().run())}{menuItem("Heading 2", () => editor.chain().focus().toggleHeading({ level: 2 }).run())}{menuItem("Heading 3", () => editor.chain().focus().toggleHeading({ level: 3 }).run())}{menuItem("Heading 4", () => editor.chain().focus().toggleHeading({ level: 4 }).run())}</div>}</div>
         {button(
-          "Bold",
+          "bold",
           () => editor.chain().focus().toggleBold().run(),
           editor.isActive("bold"),
         )}
         {button(
-          "Italic",
+          "italic",
           () => editor.chain().focus().toggleItalic().run(),
           editor.isActive("italic"),
         )}
         {button(
-          "Underline",
+          "underline",
           () => editor.chain().focus().toggleUnderline().run(),
           editor.isActive("underline"),
         )}
         {button(
-          "Strike",
+          "strike",
           () => editor.chain().focus().toggleStrike().run(),
           editor.isActive("strike"),
         )}
         {button(
-          "Code",
+          "code",
           () => editor.chain().focus().toggleCode().run(),
           editor.isActive("code"),
         )}
         {button(
-          "Subscript",
+          "link",
+          openLinkPopover,
+          editor.isActive("link"),
+        )}
+        <div className="toolbar-menu"><button type="button" data-tooltip="list" aria-label="list" className={editor.isActive("bulletList") || editor.isActive("orderedList") || toolbarMenu === "list" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); setToolbarMenu(toolbarMenu === "list" ? null : "list"); }}><List /><ChevronDown className="toolbar-chevron" /></button>{toolbarMenu === "list" && <div className="toolbar-dropdown">{menuItem("Bullet list", () => editor.chain().focus().toggleBulletList().run())}{menuItem("Ordered list", () => editor.chain().focus().toggleOrderedList().run())}</div>}</div>
+        {button(
+          "subscript",
           () => editor.chain().focus().toggleSubscript().run(),
           editor.isActive("subscript"),
         )}
         {button(
-          "Superscript",
+          "superscript",
           () => editor.chain().focus().toggleSuperscript().run(),
           editor.isActive("superscript"),
         )}
         {button(
-          "Bullet list",
-          () => editor.chain().focus().toggleBulletList().run(),
-          editor.isActive("bulletList"),
-        )}
-        {button(
-          "Ordered list",
-          () => editor.chain().focus().toggleOrderedList().run(),
-          editor.isActive("orderedList"),
-        )}
-        {button(
-          "Block quote",
+          "block quote",
           () => editor.chain().focus().toggleBlockquote().run(),
           editor.isActive("blockquote"),
         )}
-        {button("Divider", () =>
+        {button("—", () =>
           editor.chain().focus().setHorizontalRule().run(),
         )}
-        <select
-          aria-label="Text alignment"
-          value={editor.getAttributes("paragraph").textAlign ?? "left"}
-          onChange={(event) =>
-            editor.chain().focus().setTextAlign(event.target.value).run()
-          }
-        >
-          <option value="left">Align left</option>
-          <option value="center">Align center</option>
-          <option value="right">Align right</option>
-        </select>
-        {button(
-          "Link",
-          () => {
-            const href = window.prompt("URL");
-            if (href)
-              editor
-                .chain()
-                .focus()
-                .extendMarkRange("link")
-                .setLink({ href })
-                .run();
-            else if (editor.isActive("link"))
-              editor.chain().focus().unsetLink().run();
-          },
-          editor.isActive("link"),
-        )}
-        {button("Code block", () =>
-          editor.chain().focus().insertContent({
-            type: "codeBlock",
-            attrs: { blockId: crypto.randomUUID() },
-          }).run(),
-        )}
-        {button("Quote", () =>
-          editor.chain().focus().insertContent({
-            type: "quote",
-            attrs: { blockId: crypto.randomUUID(), attribution: "" },
-            content: [{ type: "paragraph" }],
-          }).run(),
-        )}
-        {button("Notice", () =>
-          editor.chain().focus().insertContent({
-            type: "notice",
-            attrs: { blockId: crypto.randomUUID(), intent: "info" },
-            content: [{ type: "paragraph" }],
-          }).run(),
-        )}
-        {button("Carousel", () =>
-          editor.chain().focus().insertContent({ type: "carousel", attrs: { blockId: crypto.randomUUID(), items: [] } }).run(),
-        )}
-        {button("Embed", () =>
-          editor.chain().focus().insertContent({ type: "embed", attrs: { blockId: crypto.randomUUID(), src: "", aspectRatio: "video" } }).run(),
-        )}
-        {button("Component preview", () =>
-          editor.chain().focus().insertContent({ type: "componentPreview", attrs: { blockId: crypto.randomUUID(), componentName: "" } }).run(),
-        )}
-        {button("Layout", () =>
-          editor.chain().focus().insertContent({ type: "layout", attrs: { blockId: crypto.randomUUID(), columns: [1, 1] }, content: [{ type: "layoutArea", attrs: { blockId: crypto.randomUUID() }, content: [{ type: "paragraph" }] }, { type: "layoutArea", attrs: { blockId: crypto.randomUUID() }, content: [{ type: "paragraph" }] }] }).run(),
-        )}
+        </div><div className="toolbar-group toolbar-fixed"><div className="toolbar-menu"><button type="button" data-tooltip="text align" aria-label="text align" className={toolbarMenu === "align" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); setToolbarMenu(toolbarMenu === "align" ? null : "align"); }}><AlignLeft /><ChevronDown className="toolbar-chevron" /></button>{toolbarMenu === "align" && <div className="toolbar-dropdown toolbar-icon-dropdown">{button("align left", () => editor.chain().focus().setTextAlign("left").run(), editor.getAttributes("paragraph").textAlign === "left")}{button("align center", () => editor.chain().focus().setTextAlign("center").run(), editor.getAttributes("paragraph").textAlign === "center")}{button("align right", () => editor.chain().focus().setTextAlign("right").run(), editor.getAttributes("paragraph").textAlign === "right")}</div>}</div></div><div className="toolbar-group toolbar-fixed">
+        <div className="toolbar-menu"><button type="button" data-tooltip="more" aria-label="more" className={toolbarMenu === "more" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); setToolbarMenu(toolbarMenu === "more" ? null : "more"); }}><Ellipsis /></button>{toolbarMenu === "more" && <div className="toolbar-dropdown">{menuItem("Code block", () => insertBlock("codeBlock"))}{menuItem("Quote", () => insertBlock("quote"))}{menuItem("Notice", () => insertBlock("notice"))}{menuItem("Carousel", () => insertBlock("carousel"))}{menuItem("Embed", () => insertBlock("embed"))}{menuItem("Component preview", () => insertBlock("componentPreview"))}{menuItem("Layout", () => insertBlock("layout"))}</div>}</div></div>
       </div>}
-      <EditorContent editor={editor} />
+      <div className="content-scroll-area">
+        <EditorContent
+          editor={editor}
+          onClick={(event) => {
+            if (!(event.target as HTMLElement).closest("a")) return;
+            requestAnimationFrame(openLinkPopover);
+          }}
+        />
+      </div>
+      <button type="button" className="content-expand" aria-label={expanded ? "Reduce content editor" : "Expand content editor"} onClick={() => setExpanded((value) => !value)}>{expanded ? <Minimize2 size={17} /> : <Expand size={17} />}</button>
+      {!expanded && <button type="button" className="content-resize" aria-label="Resize content editor" onPointerDown={startResize}><GripHorizontal size={18} /></button>}
+      {slashPopover && <div className="slash-popover" style={{ left: slashPopover.position.left, top: slashPopover.position.top }} role="listbox">{(["codeBlock", "quote", "notice", "carousel", "embed", "componentPreview", "layout"] as const).filter((item) => item.toLowerCase().includes(slashPopover.query)).map((item) => <button type="button" key={item} onMouseDown={(event) => { event.preventDefault(); insertBlock(item); }}>{item === "codeBlock" ? "Code block" : item === "componentPreview" ? "Component preview" : item[0].toUpperCase() + item.slice(1)}</button>)}</div>}
+      {linkPopover && (
+        <div
+          ref={popoverRef}
+          className="link-popover"
+          role="dialog"
+          aria-label="Edit link"
+          style={{ left: linkPopover.position.left, top: linkPopover.position.top }}
+        >
+          <label>
+            <span>URL</span>
+            <input
+              autoFocus
+              type="url"
+              placeholder="https://"
+              value={linkPopover.href}
+              aria-invalid={linkPopover.href.trim() !== "" && !isValidUrl(linkPopover.href.trim())}
+              onChange={(event) => {
+                setLinkPopover({ ...linkPopover, href: event.target.value });
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  saveLink();
+                }
+                if (event.key === "Escape") {
+                  clearTemporaryLinkSelection();
+                  setLinkPopover(null);
+                }
+              }}
+            />
+          </label>
+          {linkPopover.existing && (
+            <button type="button" className="unlink-button" aria-label="Remove link" onClick={removeLink}>
+              <Link2Off size={17} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
       {legacy.length > 0 && (
         <aside className="legacy-content">
           {legacy.length} legacy block{legacy.length === 1 ? " is" : "s are"} preserved as read-only.
         </aside>
       )}
     </div>
+    </>
   );
 }

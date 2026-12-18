@@ -12,10 +12,9 @@ export function addLinkIfNotExists(graph: Graph, link: { source: string; target:
 export function processLinks(
   post: GraphPost,
   graph: Graph,
-  field: 'internalLinks' | 'links',
   validNodeIds: Set<string>,
 ) {
-  post[field]?.forEach(l => {
+  post.internalLinks?.forEach(l => {
     if (!l.id) return;
     if (!validNodeIds.has(l.id)) return;
 
@@ -38,7 +37,6 @@ export default async function generateGlobalGraph(
     const node = { id: post.id, title: post.title, val: 1};
     graph.nodes.push(node);
 
-    processLinks(post, graph, 'internalLinks', validNodeIds);
-    processLinks(post, graph, 'links', validNodeIds);
+    processLinks(post, graph, validNodeIds);
   })
 }

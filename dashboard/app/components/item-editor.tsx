@@ -475,6 +475,7 @@ function SchemaField({
         <ContentEditor
           value={draft.content ?? { type: "doc", content: [] }}
           onChange={(content) => set(field.key, content)}
+          onValidationChange={(message) => setFieldError(field.key, message)}
           readOnly={readOnly}
         />
         {error && <small className="field-error" id={`${field.key}-error`}>{error}</small>}

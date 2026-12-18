@@ -19,6 +19,35 @@ type PublicPostRow = {
   tagName: string | null;
 };
 
+type DocumentNode = {
+  content?: unknown;
+  marks?: unknown;
+};
+
+function internalLinkIds(value: unknown): string[] {
+  const ids: string[] = [];
+  const visit = (node: unknown) => {
+    if (Array.isArray(node)) {
+      node.forEach(visit);
+      return;
+    }
+    if (!node || typeof node !== 'object') return;
+    const value = node as DocumentNode;
+    if (Array.isArray(value.marks)) {
+      for (const mark of value.marks) {
+        if (!mark || typeof mark !== 'object') continue;
+        const candidate = mark as { type?: unknown; attrs?: { targetPostId?: unknown } };
+        if (candidate.type !== 'internalLink') continue;
+        const id = candidate.attrs?.targetPostId;
+        if (typeof id === 'string' && id) ids.push(id);
+      }
+    }
+    visit(value.content);
+  };
+  visit(value);
+  return [...new Set(ids)];
+}
+
 function formatPublicCoordinate(value: string) {
   const coordinate = Number(value);
   return Number.isFinite(coordinate)
@@ -103,6 +132,28 @@ async function main() {
     }));
     await writeFile(path.join(outputRoot, 'posts-index.json'), JSON.stringify(index));
     await writeFile(path.join(outputRoot, 'manifest.json'), JSON.stringify({ generatedAt: new Date().toISOString(), posts: index.length }));
+
+    const postsById = new Map(postsResult.rows.map((post) => [post.id, post]));
+    const graphPosts = postsResult.rows.map((post) => ({
+      id: post.id,
+      title: post.title,
+      tags: post.tagId ? { id: post.tagId, name: post.tagName ?? '' } : null,
+      keywords: keywordsByPost.get(post.id) ?? [],
+      internalLinks: internalLinkIds(post.content)
+        .map((id) => postsById.get(id))
+        .filter((target): target is PublicPostRow => Boolean(target))
+        .map((target) => ({
+          id: target.id,
+          title: target.title,
+          order: target.order ?? undefined,
+        })),
+    }));
+    const graphOutputRoot = path.resolve(process.cwd(), '../front/public/data');
+    await mkdir(graphOutputRoot, { recursive: true });
+    await writeFile(
+      path.join(graphOutputRoot, 'all_graph_posts.json'),
+      JSON.stringify(graphPosts),
+    );
     console.log(`Exported ${index.length} public posts as individual static documents.`);
   } finally {
     await pool.end();

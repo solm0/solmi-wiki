@@ -47,6 +47,8 @@ export function Sidebar({
               href={`/${key}`}
               key={key}
               onClick={(event) => {
+                if (matchMedia("(max-width: 720px)").matches)
+                  setCollapsed(true);
                 if (!onNavigate) return;
                 event.preventDefault();
                 onNavigate(`/${key}`);

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 import { convertLegacyDocument, type ConvertedDocument } from "./content-model";
 import { editorSchemas, isCollectionReadOnly } from "./editor-schema";
-import { validateEditorItem } from "./editor-validation";
+import { isValidUrl, validateEditorItem } from "./editor-validation";
 import { extractKeywords, extractPlainText } from "./keywords";
 
 export type LegacyPost = {
@@ -325,8 +325,25 @@ export async function getItem(
     : null;
 }
 
+function hasInvalidDocumentLink(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(hasInvalidDocumentLink);
+  if (!value || typeof value !== "object") return false;
+  const node = value as { marks?: unknown; content?: unknown };
+  if (
+    Array.isArray(node.marks) &&
+    node.marks.some(
+      (mark: any) => mark?.type === "link" && !isValidUrl(String(mark.attrs?.href ?? "")),
+    )
+  )
+    return true;
+  return hasInvalidDocumentLink(node.content);
+}
+
 function validatePost(item: Item): FieldError[] {
-  return validateEditorItem("posts", item);
+  const errors = validateEditorItem("posts", item);
+  if (hasInvalidDocumentLink(item.content))
+    errors.push({ field: "content", message: "Enter a valid URL." });
+  return errors;
 }
 
 async function syncPostKeywords(

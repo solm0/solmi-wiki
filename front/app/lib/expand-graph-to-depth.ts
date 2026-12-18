@@ -15,27 +15,29 @@ export function addLinkIfNotExists(graph: Graph, link: { source: string; target:
   }
 }
 
-export function processLinks(
+function addOutgoingLinks(
   post: GraphPost,
   graph: Graph,
-  field: 'internalLinks' | 'internalBacklinks' | 'links' | 'backlinks',
   depth: number,
 ) {
-  post[field]?.forEach(l => {
+  post.internalLinks?.forEach(l => {
     if (!l.id || !l.title) return;
-    
     const node = { id: l.id, title: l.title, depth: depth + 1 };
-
-    let link;
-    if (field === 'internalLinks' || field === 'links') {
-      // console.log(`source: ${post.title}, target: ${l.title}`)
-      link = { source: post.id, target: l.id };
-    } else {
-      link = { source: l.id, target: post.id };
-    }
-
     addNodeIfNotExists(graph, node);
-    addLinkIfNotExists(graph, link);
+    addLinkIfNotExists(graph, { source: post.id, target: l.id });
+  });
+}
+
+function addIncomingLinks(
+  post: GraphPost,
+  incoming: PostLinkSummary[],
+  graph: Graph,
+  depth: number,
+) {
+  incoming.forEach((source) => {
+    if (!source.id || !source.title) return;
+    addNodeIfNotExists(graph, { id: source.id, title: source.title, depth: depth + 1 });
+    addLinkIfNotExists(graph, { source: source.id, target: post.id });
   });
 }
 
@@ -46,6 +48,15 @@ export default async function expandGraphToDepth(
   graph: Graph,
 ) {
   const visited = new Set<string>();
+  const incomingByTarget = new Map<string, PostLinkSummary[]>();
+  for (const source of Object.values(postsById)) {
+    for (const target of source.internalLinks ?? []) {
+      if (!target.id || !target.title) continue;
+      const incoming = incomingByTarget.get(target.id) ?? [];
+      incoming.push({ id: source.id, title: source.title });
+      incomingByTarget.set(target.id, incoming);
+    }
+  }
 
   async function recurse(currentPostId: string, currentDepth: number) {
     const currentPost = postsById[currentPostId];
@@ -58,19 +69,16 @@ export default async function expandGraphToDepth(
 
     const currentNode = { id: currentPost.id, title: currentPost.title, depth: currentDepth };
     addNodeIfNotExists(graph, currentNode);
+    const incoming = incomingByTarget.get(currentPost.id) ?? [];
 
     if (currentDepth < depth) {
-      processLinks(currentPost, graph, 'internalLinks', currentDepth);
-      processLinks(currentPost, graph, 'internalBacklinks', currentDepth);
-      processLinks(currentPost, graph, 'links', currentDepth);
-      processLinks(currentPost, graph, 'backlinks', currentDepth);
+      addOutgoingLinks(currentPost, graph, currentDepth);
+      addIncomingLinks(currentPost, incoming, graph, currentDepth);
     }
 
     const nextPosts: PostLinkSummary[] = [
       ...(currentPost.internalLinks || []),
-      ...(currentPost.internalBacklinks || []),
-      ...(currentPost.links || []),
-      ...(currentPost.backlinks || []),
+      ...incoming,
     ];
     // console.log('nextPosts', nextPosts)
     

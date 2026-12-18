@@ -38,10 +38,7 @@ export type GraphPost = {
   status?: 'published' | 'draft';
   tags?: Tag[] | Tag;
   keywords?: Keyword[];
-  links?: PostLinkSummary[];
-  backlinks?: PostLinkSummary[];
   internalLinks?: PostLinkSummary[];
-  internalBacklinks?: PostLinkSummary[];
 };
 
 export type User = {
