@@ -77,3 +77,5 @@ pre { max-height: 30rem; overflow: auto; padding: 1rem; margin: 0; border-radius
 .collection-toolbar input:focus,.filter-popover input:focus,.filter-popover select:focus{outline:0;border-width:1px;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent);padding:.65rem .75rem}
 .readonly-field{position:relative}.readonly-field::after{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--bg) 40%,transparent);pointer-events:none;z-index:2}.readonly-field input[readonly]{cursor:text}.readonly-field :disabled{cursor:default}
 .field-description{color:var(--muted);opacity:.7;font-size:.78rem;line-height:1.4;font-weight:400}
+.field input::placeholder{color:var(--muted);opacity:.7}
+.field input[aria-invalid="true"]{border-color:#b63830;background:#fff7f6}.field input[aria-invalid="true"]:focus{border-color:#b63830;box-shadow:0 0 0 3px color-mix(in srgb,#b63830 22%,transparent)}

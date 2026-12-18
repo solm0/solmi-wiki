@@ -23,12 +23,12 @@ export async function PUT(
   const collection = collectionFrom(raw);
   if (!collection)
     return NextResponse.json(
-      { errors: [{ field: "form", message: "알 수 없는 컬렉션입니다." }] },
+      { errors: [{ field: "form", message: "Unknown collection." }] },
       { status: 404 },
     );
   if (isCollectionReadOnly(collection))
     return NextResponse.json(
-      { errors: [{ field: "form", message: "이 컬렉션은 대시보드에서 읽기 전용입니다." }] },
+      { errors: [{ field: "form", message: "This collection is read-only in the dashboard." }] },
       { status: 403 },
     );
   const result = await saveItem(collection, (await request.json()) as Item, id);
@@ -43,12 +43,12 @@ export async function DELETE(
   const collection = collectionFrom(raw);
   if (!collection)
     return NextResponse.json(
-      { errors: [{ field: "form", message: "알 수 없는 컬렉션입니다." }] },
+      { errors: [{ field: "form", message: "Unknown collection." }] },
       { status: 404 },
     );
   if (isCollectionReadOnly(collection))
     return NextResponse.json(
-      { errors: [{ field: "form", message: "이 컬렉션은 대시보드에서 읽기 전용입니다." }] },
+      { errors: [{ field: "form", message: "This collection is read-only in the dashboard." }] },
       { status: 403 },
     );
   const result = await deleteItem(collection, id);

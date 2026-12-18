@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 import { convertLegacyDocument, type ConvertedDocument } from "./content-model";
 import { editorSchemas, isCollectionReadOnly } from "./editor-schema";
+import { validateEditorItem } from "./editor-validation";
 import { extractKeywords, extractPlainText } from "./keywords";
 
 export type LegacyPost = {
@@ -19,12 +20,12 @@ let pool: Pool | undefined;
 function databaseUrl() {
   if (process.env.DASHBOARD_DATABASE_MODE !== "test") {
     throw new Error(
-      "대시보드는 테스트 DB에서만 실행됩니다. dashboard/.env.local에 DASHBOARD_DATABASE_MODE=test를 설정하세요.",
+      "The dashboard can run only against the test database. Set DASHBOARD_DATABASE_MODE=test in dashboard/.env.local.",
     );
   }
   if (!process.env.DATABASE_URL) {
     throw new Error(
-      "DATABASE_URL이 없습니다. dashboard/.env.local을 설정하세요.",
+      "DATABASE_URL is missing. Configure dashboard/.env.local.",
     );
   }
   return process.env.DATABASE_URL;
@@ -171,7 +172,7 @@ export async function listCollection(
       total: Number(count.rows[0].count),
       rows: result.rows.map((row) => ({
         id: row.id,
-        primary: row.title || "(제목 없음)",
+        primary: row.title || "(Untitled)",
         secondary: `${row.status ?? "draft"} · ${row.publishedAt.toLocaleDateString("ko-KR")}`,
         preview: textPreview(row.content),
       })),
@@ -196,7 +197,7 @@ export async function listCollection(
       total: result.rows.length,
       rows: result.rows.map((row) => ({
         id: row.id,
-        primary: row.name || "(이름 없음)",
+        primary: row.name || "(Unnamed)",
       })),
     };
   }
@@ -213,7 +214,7 @@ export async function listCollection(
     total: result.rows.length,
     rows: result.rows.map((row) => ({
       id: row.id,
-      primary: row.name || "(이름 없음)",
+      primary: row.name || "(Unnamed)",
       secondary: `${row.lat}, ${row.lng}`,
     })),
   };
@@ -232,21 +233,12 @@ export function emptyDocument(): ConvertedDocument {
 }
 
 function iso(value: Date | string | null | undefined) {
-  return value ? new Date(value).toISOString().slice(0, 16) : "";
+  return value ? new Date(value).toISOString().slice(0, 10) : "";
 }
 function errorMessage(error: unknown) {
   return error instanceof Error
     ? error.message
-    : "데이터베이스 작업을 완료하지 못했습니다.";
-}
-function validUrl(value: string | undefined) {
-  if (!value) return true;
-  try {
-    new URL(value);
-    return true;
-  } catch {
-    return false;
-  }
+    : "Unable to complete the database operation.";
 }
 
 export async function searchOptions(
@@ -334,21 +326,7 @@ export async function getItem(
 }
 
 function validatePost(item: Item): FieldError[] {
-  const errors: FieldError[] = [];
-  if (!item.title?.trim())
-    errors.push({ field: "title", message: "제목은 필수입니다." });
-  if (!item.publishedAt || Number.isNaN(Date.parse(item.publishedAt)))
-    errors.push({
-      field: "publishedAt",
-      message: "유효한 발행 일시를 입력하세요.",
-    });
-  if (!validUrl(item.thumbnail))
-    errors.push({ field: "thumbnail", message: "유효한 URL을 입력하세요." });
-  if (!validUrl(item.externalLink))
-    errors.push({ field: "externalLink", message: "유효한 URL을 입력하세요." });
-  if (item.order && !Number.isFinite(Number(item.order)))
-    errors.push({ field: "order", message: "순서는 숫자여야 합니다." });
-  return errors;
+  return validateEditorItem("posts", item);
 }
 
 async function syncPostKeywords(
@@ -446,7 +424,7 @@ export async function saveItem(
   id?: string,
 ): Promise<WriteResult> {
   if (isCollectionReadOnly(collection))
-    return { errors: [{ field: "form", message: "이 컬렉션은 대시보드에서 읽기 전용입니다.", code: "READ_ONLY" }] };
+    return { errors: [{ field: "form", message: "This collection is read-only in the dashboard.", code: "READ_ONLY" }] };
   const readOnlyKeys = editorSchemas[collection].fields
     .filter((field) => field.readOnly)
     .map((field) => field.key);
@@ -457,22 +435,7 @@ export async function saveItem(
   }
   if (collection === "posts") return writePost(item, id);
   const name = item.name?.trim() ?? "";
-  const errors: FieldError[] = [];
-  if (!name) errors.push({ field: "name", message: "이름은 필수입니다." });
-  if (collection === "places") {
-    const lat = Number(item.lat),
-      lng = Number(item.lng);
-    if (!Number.isFinite(lat) || lat < -90 || lat > 90)
-      errors.push({
-        field: "lat",
-        message: "위도는 -90에서 90 사이여야 합니다.",
-      });
-    if (!Number.isFinite(lng) || lng < -180 || lng > 180)
-      errors.push({
-        field: "lng",
-        message: "경도는 -180에서 180 사이여야 합니다.",
-      });
-  }
+  const errors: FieldError[] = validateEditorItem(collection, item);
   if (errors.length) return { errors };
   const pool = getPool();
   const table =
@@ -522,7 +485,7 @@ export async function deleteItem(
   id: string,
 ): Promise<WriteResult> {
   if (isCollectionReadOnly(collection))
-    return { errors: [{ field: "form", message: "이 컬렉션은 대시보드에서 읽기 전용입니다.", code: "READ_ONLY" }] };
+    return { errors: [{ field: "form", message: "This collection is read-only in the dashboard.", code: "READ_ONLY" }] };
   const pool = getPool();
   try {
     if (collection === "tags") {

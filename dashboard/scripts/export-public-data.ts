@@ -19,6 +19,13 @@ type PublicPostRow = {
   tagName: string | null;
 };
 
+function formatPublicCoordinate(value: string) {
+  const coordinate = Number(value);
+  return Number.isFinite(coordinate)
+    ? Number(coordinate.toFixed(5)).toString()
+    : value;
+}
+
 function assertTestDatabase() {
   if (process.env.DASHBOARD_DATABASE_MODE !== 'test') {
     throw new Error('정적 데이터 내보내기는 테스트 DB에서만 실행할 수 있습니다.');
@@ -60,7 +67,12 @@ async function main() {
     }
     const placesByPost = new Map<string, { id: string; name: string; lat: string; lng: string }[]>();
     for (const place of placeResult.rows) {
-      placesByPost.set(place.postId, [...(placesByPost.get(place.postId) ?? []), { id: place.id, name: place.name, lat: place.lat, lng: place.lng }]);
+      placesByPost.set(place.postId, [...(placesByPost.get(place.postId) ?? []), {
+        id: place.id,
+        name: place.name,
+        lat: formatPublicCoordinate(place.lat),
+        lng: formatPublicCoordinate(place.lng),
+      }]);
     }
 
     await rm(outputRoot, { recursive: true, force: true });

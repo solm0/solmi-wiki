@@ -247,7 +247,7 @@ function internalLinkNode(node: LegacyNode): EditorNode | null {
   const post = node.props?.post as
     { id?: string; label?: string; title?: string } | undefined;
   const text =
-    childText(node.children?.[0]) || post?.label || post?.title || "링크";
+    childText(node.children?.[0]) || post?.label || post?.title || "Link";
   if (!post?.id) return null;
   return {
     type: "text",
@@ -339,13 +339,13 @@ export function convertLegacyDocument(input: unknown): ConvertedDocument {
         warnings.push({
           code: "legacy-inline-link",
           legacyIndex: index,
-          message: "이 내부 링크는 앞 문단이 없어 별도 문단으로 보존됩니다.",
+          message: "This internal link has no preceding paragraph, so it is preserved in its own paragraph.",
         });
       } else {
         warnings.push({
           code: "legacy-inline-link",
           legacyIndex: index,
-          message: "대상 글 정보가 없는 내부 링크입니다.",
+          message: "This internal link has no target post information.",
         });
       }
       continue;
@@ -365,7 +365,7 @@ export function convertLegacyDocument(input: unknown): ConvertedDocument {
         code: "unreferenced-footnote",
         legacyIndex: index,
         message:
-          "기존 각주는 연결된 텍스트 범위 정보가 없어 연결되지 않은 각주로 보존됩니다.",
+          "This legacy footnote has no linked text range, so it is preserved as an unlinked footnote.",
       });
       continue;
     }
@@ -380,7 +380,7 @@ export function convertLegacyDocument(input: unknown): ConvertedDocument {
         warnings.push({
           code: "missing-place",
           legacyIndex: index,
-          message: "Place ID가 비어 있습니다.",
+          message: "The Place ID is empty.",
         });
       }
       continue;
@@ -401,7 +401,7 @@ export function convertLegacyDocument(input: unknown): ConvertedDocument {
     warnings.push({
       code: knownComponent ? "read-only-component" : "unsupported-node",
       legacyIndex: index,
-      message: `${node.component ?? node.type ?? "알 수 없는 노드"}는 현재 읽기 전용으로 보존됩니다.`,
+      message: `${node.component ?? node.type ?? "Unknown node"} is currently preserved as read-only.`,
     });
   }
 

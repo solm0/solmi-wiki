@@ -13,6 +13,7 @@ import {
   type EditorCollection,
   type EditorField,
 } from "@/lib/editor-schema";
+import { validateEditorField } from "@/lib/editor-validation";
 
 type Collection = EditorCollection;
 type Item = Record<string, unknown> & {
@@ -45,6 +46,7 @@ export function ItemEditor({
   const [draft, setDraft] = useState<Item>(() => copy(initial));
   const [snapshot, setSnapshot] = useState(() => JSON.stringify(initial));
   const [errors, setErrors] = useState<FieldError[]>([]);
+  const [touched, setTouched] = useState<Set<string>>(() => new Set());
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [dependency, setDependency] = useState<string[]>([]);
@@ -64,8 +66,25 @@ export function ItemEditor({
     addEventListener("beforeunload", warn);
     return () => removeEventListener("beforeunload", warn);
   }, [dirty]);
-  const set = (key: string, value: unknown) =>
+  const set = (key: string, value: unknown) => {
     setDraft(value === undefined ? draft : { ...draft, [key]: value });
+    const field = editorSchemas[collection].fields.find((item) => item.key === key);
+    const validationError = field ? validateEditorField(field, value) : undefined;
+    if (touched.has(key) || errors.some((error) => error.field === key))
+      setErrors((current) => [
+        ...current.filter((error) => error.field !== key),
+        ...(validationError ? [validationError] : []),
+      ]);
+  };
+  const validateFieldOnBlur = (key: string, value: unknown) => {
+    setTouched((current) => new Set(current).add(key));
+    const field = editorSchemas[collection].fields.find((item) => item.key === key);
+    const validationError = field ? validateEditorField(field, value) : undefined;
+    setErrors((current) => [
+      ...current.filter((error) => error.field !== key),
+      ...(validationError ? [validationError] : []),
+    ]);
+  };
   const fieldError = (key: string) =>
     errors.find((error) => error.field === key)?.message;
   const navigate = (href: string) => {
@@ -87,7 +106,7 @@ export function ItemEditor({
       const result = await response.json();
       if (!response.ok) {
         setErrors(
-          result.errors ?? [{ field: "form", message: "저장하지 못했습니다." }],
+          result.errors ?? [{ field: "form", message: "Unable to save changes." }],
         );
         return;
       }
@@ -96,7 +115,7 @@ export function ItemEditor({
       if (create) router.replace(`/${collection}/${result.item.id}`);
     } catch {
       setErrors([
-        { field: "form", message: "네트워크 오류로 저장하지 못했습니다." },
+        { field: "form", message: "Unable to save changes because of a network error." },
       ]);
     } finally {
       setSaving(false);
@@ -117,7 +136,7 @@ export function ItemEditor({
     }
     if (!response.ok) {
       setErrors(
-        result.errors ?? [{ field: "form", message: "삭제하지 못했습니다." }],
+        result.errors ?? [{ field: "form", message: "Unable to delete this item." }],
       );
       return;
     }
@@ -130,7 +149,7 @@ export function ItemEditor({
       <section className="admin-main editor-page">
         <header className="global-header">
           <strong>min3rd</strong>
-          <nav className="breadcrumb" aria-label="경로">
+          <nav className="breadcrumb" aria-label="Breadcrumb">
             <Link
               href={`/${collection}`}
               onClick={(event) => {
@@ -153,12 +172,13 @@ export function ItemEditor({
             collectionReadOnly={collectionReadOnly}
             set={set}
             error={fieldError}
+            onBlur={validateFieldOnBlur}
             onNavigate={navigate}
           />
         </main>
         <div className="editor-toolbar">
           <span className={dirty ? "dirty" : "saved"}>
-            {dirty ? "저장되지 않은 변경사항" : "저장됨"}
+            {dirty ? "Unsaved changes" : "Saved"}
           </span>
           {formError && <span className="form-error">{formError}</span>}
           <div>
@@ -168,7 +188,7 @@ export function ItemEditor({
               disabled={!dirty || saving}
               onClick={save}
             >
-              {saving ? "저장 중…" : "Save changes"}
+              {saving ? "Saving…" : "Save changes"}
             </button>}
             {!create && !collectionReadOnly && (
               <button
@@ -185,14 +205,14 @@ export function ItemEditor({
         {confirming && (
           <div className="modal-backdrop" role="dialog" aria-modal="true">
             <div className="modal">
-              <h2>{String(draft.title ?? draft.name)}을 삭제할까요?</h2>
+              <h2>Delete {String(draft.title ?? draft.name)}?</h2>
               <p>
-                삭제하면 연결된 콘텐츠의 표시와 관계에 영향을 줄 수 있습니다.
+                Deleting this item may affect linked content and relationships.
               </p>
               {dependency.length > 0 && (
                 <>
                   <p className="form-error">
-                    먼저 다음 항목의 관계를 해제하세요.
+                    Remove the relationship from these items first.
                   </p>
                   <ul>
                     {dependency.map((name) => (
@@ -223,8 +243,8 @@ export function ItemEditor({
         {pendingNavigation && (
           <div className="modal-backdrop" role="dialog" aria-modal="true">
             <div className="modal">
-              <h2>변경사항을 버릴까요?</h2>
-              <p>저장하지 않은 변경사항은 사라집니다.</p>
+              <h2>Discard changes?</h2>
+              <p>Your unsaved changes will be lost.</p>
               <div>
                 <button
                   type="button"
@@ -256,6 +276,10 @@ function TextField({
   error,
   type = "text",
   required = false,
+  min,
+  max,
+  placeholder,
+  onBlur,
   readOnly = false,
   description,
 }: {
@@ -266,6 +290,10 @@ function TextField({
   error?: string;
   type?: string;
   required?: boolean;
+  min?: number;
+  max?: number;
+  placeholder?: string;
+  onBlur: (key: string, value: unknown) => void;
   readOnly?: boolean;
   description?: string;
 }) {
@@ -277,10 +305,16 @@ function TextField({
         type={type}
         value={String(value ?? "")}
         required={required}
+        min={min}
+        max={max}
+        placeholder={placeholder}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${name}-error` : undefined}
         readOnly={readOnly}
         onChange={readOnly ? undefined : (event) => set(name, event.target.value)}
+        onBlur={(event) => onBlur(name, event.target.value)}
       />
-      {error && <small className="field-error">{error}</small>}
+      {error && <small className="field-error" id={`${name}-error`}>{error}</small>}
     </label>
   );
 }
@@ -316,6 +350,7 @@ function SchemaFields({
   collectionReadOnly,
   set,
   error,
+  onBlur,
   onNavigate,
 }: {
   draft: Item;
@@ -323,6 +358,7 @@ function SchemaFields({
   collectionReadOnly: boolean;
   set: (key: string, value: unknown) => void;
   error: (key: string) => string | undefined;
+  onBlur: (key: string, value: unknown) => void;
   onNavigate: (href: string) => void;
 }) {
   const fields = editorSchemas[draft.collection].fields.filter(
@@ -355,6 +391,7 @@ function SchemaFields({
                 draft={draft}
                 set={set}
                 error={error(field.key)}
+                onBlur={onBlur}
                 onNavigate={onNavigate}
                 readOnly={collectionReadOnly || field.readOnly}
                 key={field.key}
@@ -368,16 +405,19 @@ function SchemaFields({
               draft={draft}
               set={set}
               error={error(group.fields[0].key)}
+              onBlur={onBlur}
               onNavigate={onNavigate}
               readOnly={collectionReadOnly || group.fields[0].readOnly}
             />
           </div>
         ) : (
           <SchemaField
+            key={`${group.row}-${index}`}
             field={group.fields[0]}
             draft={draft}
             set={set}
             error={error(group.fields[0].key)}
+            onBlur={onBlur}
             onNavigate={onNavigate}
             readOnly={collectionReadOnly || group.fields[0].readOnly}
           />
@@ -392,6 +432,7 @@ function SchemaField({
   draft,
   set,
   error,
+  onBlur,
   onNavigate,
   readOnly = false,
 }: {
@@ -399,6 +440,7 @@ function SchemaField({
   draft: Item;
   set: (key: string, value: unknown) => void;
   error?: string;
+  onBlur: (key: string, value: unknown) => void;
   onNavigate: (href: string) => void;
   readOnly?: boolean;
 }) {
@@ -409,7 +451,11 @@ function SchemaField({
     return <CopyField label={field.label} value={String(draft.id ?? "")} description={field.description} />;
   if (field.type === "document")
     return (
-      <div className={readOnly ? "field readonly-field" : "field"} {...blockHover}>
+      <div
+        className={readOnly ? "field readonly-field" : "field"}
+        onBlurCapture={readOnly ? undefined : () => onBlur(field.key, draft[field.key])}
+        {...blockHover}
+      >
         <span>{field.label}</span>
         <FieldDescription>{field.description}</FieldDescription>
         <ContentEditor
@@ -417,6 +463,7 @@ function SchemaField({
           onChange={(content) => set(field.key, content)}
           readOnly={readOnly}
         />
+        {error && <small className="field-error" id={`${field.key}-error`}>{error}</small>}
       </div>
     );
   if (field.type === "relationship" && field.relation) {
@@ -431,6 +478,8 @@ function SchemaField({
         ids={ids}
         multiple={field.multiple}
         readOnly={readOnly}
+        error={error}
+        onBlur={() => onBlur(field.key, draft[field.key])}
         onChange={(next) =>
           set(field.key, field.multiple ? next : (next[0] ?? ""))
         }
@@ -446,12 +495,18 @@ function SchemaField({
         <input
           type="checkbox"
           checked={Boolean(draft[field.key])}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? `${field.key}-error` : undefined}
           disabled={readOnly}
-          onChange={readOnly ? undefined : (event) => set(field.key, event.target.checked)}
+          onChange={readOnly ? undefined : (event) => {
+            set(field.key, event.target.checked);
+            onBlur(field.key, event.target.checked);
+          }}
         />
         {field.label}
       </label>
       <FieldDescription>{field.description}</FieldDescription>
+      {error && <small className="field-error" id={`${field.key}-error`}>{error}</small>}
       </div>
     );
   if (field.type === "segmented")
@@ -465,13 +520,17 @@ function SchemaField({
               type="button"
               disabled={readOnly}
               className={draft[field.key] === option.value ? "active" : ""}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? `${field.key}-error` : undefined}
               onClick={readOnly ? undefined : () => set(field.key, option.value)}
+              onBlur={() => onBlur(field.key, draft[field.key])}
               key={option.value}
             >
               {option.label}
             </button>
           ))}
         </div>
+        {error && <small className="field-error" id={`${field.key}-error`}>{error}</small>}
       </label>
     );
   return (
@@ -481,8 +540,10 @@ function SchemaField({
       description={field.description}
       name={field.key}
       type={
-        field.type === "datetime"
-          ? "datetime-local"
+        field.type === "date"
+          ? "date"
+          : field.type === "datetime"
+            ? "datetime-local"
           : field.type === "number"
             ? "number"
             : "text"
@@ -490,7 +551,11 @@ function SchemaField({
       value={draft[field.key]}
       set={set}
       error={error}
+      onBlur={onBlur}
       required={field.required}
+      min={field.min}
+      max={field.max}
+      placeholder={field.placeholder}
       readOnly={readOnly}
     />
     </div>

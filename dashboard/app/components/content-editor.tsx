@@ -93,6 +93,7 @@ export function ContentEditor({
 }) {
   const original = useRef(value as DocumentValue);
   const seeded = useRef(false);
+  const readyForUserChanges = useRef(false);
   const [, setSelectionVersion] = useState(0);
   const editor = useEditor({
     immediatelyRender: false,
@@ -108,13 +109,16 @@ export function ContentEditor({
       Superscript,
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       Link.configure({ openOnClick: false }),
-      Placeholder.configure({ placeholder: "본문을 입력하세요…" }),
+      Placeholder.configure({ placeholder: "Start writing…" }),
       ...legacyBlockExtensions,
     ],
     content: editableDocument(value as DocumentValue),
     editable: !readOnly,
     onSelectionUpdate: () => setSelectionVersion((version) => version + 1),
     onUpdate: ({ editor }) => {
+      // Tiptap normalizes the initial document while it mounts. That is not a
+      // user edit and must not mark the dashboard form as dirty.
+      if (!readyForUserChanges.current) return;
       const json = editor.getJSON() as { content?: unknown[] };
       const legacy = (original.current.content ?? []).filter((node: any) =>
         ["legacyNode", "unsupportedLegacyNode", "legacyPlace"].includes(
@@ -136,6 +140,10 @@ export function ContentEditor({
       emitUpdate: false,
     });
     seeded.current = true;
+    const frame = requestAnimationFrame(() => {
+      readyForUserChanges.current = true;
+    });
+    return () => cancelAnimationFrame(frame);
   }, [editor, value]);
   useEffect(() => {
     editor?.setEditable(!readOnly);
@@ -303,7 +311,7 @@ export function ContentEditor({
       <EditorContent editor={editor} />
       {legacy.length > 0 && (
         <aside className="legacy-content">
-          레거시 블록 {legacy.length}개는 읽기 전용으로 보존됩니다.
+          {legacy.length} legacy block{legacy.length === 1 ? " is" : "s are"} preserved as read-only.
         </aside>
       )}
     </div>

@@ -42,7 +42,7 @@ function BlockFrame({ children, ...props }: ViewProps & { children: ReactNode })
     props.editor.chain().focus().insertContentAt(position + props.node.nodeSize, props.node.toJSON()).run();
   };
   const remove = () => {
-    if (window.confirm(`${labelFor(props.node)} 블록을 삭제할까요?`)) props.deleteNode();
+    if (window.confirm(`Delete ${labelFor(props.node)} block?`)) props.deleteNode();
   };
   return (
     <NodeViewWrapper className={`block-frame block-${props.node.type.name}`} data-drag-handle>

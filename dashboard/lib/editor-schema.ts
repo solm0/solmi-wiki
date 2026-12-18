@@ -2,6 +2,7 @@ export type EditorCollection =
   "posts" | "tags" | "keywords" | "places" | "categories";
 export type EditorFieldType =
   | "text"
+  | "date"
   | "datetime"
   | "number"
   | "copy"
@@ -10,14 +11,22 @@ export type EditorFieldType =
   | "relationship"
   | "checkbox";
 export type EditorWidth = "full" | "half" | "fifth";
+export type EditorValueType = "number" | "date" | "url" | "cloudinaryPublicId";
 export type EditorField = {
   key: string;
   label: string;
   /** Optional helper text rendered beneath the field label. */
   description?: string;
+  /** Optional example displayed in an empty text field. */
+  placeholder?: string;
   type: EditorFieldType;
   width: EditorWidth;
   required?: boolean;
+  /** Validated on blur, subsequent input, and every save. */
+  valueType?: EditorValueType;
+  /** Numeric limits. They are enforced in both the editor and the save API. */
+  min?: number;
+  max?: number;
   row?: string;
   relation?: "Post" | "Tag" | "Keyword" | "Place" | "Category";
   multiple?: boolean;
@@ -52,7 +61,8 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
     {
       key: "publishedAt",
       label: "Published at",
-      type: "datetime",
+      type: "date",
+      valueType: "date",
       width: "half",
       required: true,
       row: "publication",
@@ -85,6 +95,7 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       row: "taxonomy",
       relation: "Category",
       multiple: false,
+      required: true,
     },
     {
       key: "keywordIds",
@@ -101,7 +112,9 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       label: "Thumbnail",
       type: "text",
       width: "full",
-      description: "This applies only to 'work' type posts.",
+      description: "Cloudinary image public ID. This applies only to 'work' type posts.",
+      placeholder: "image_public_id",
+      valueType: "cloudinaryPublicId",
     },
     {
       key: "externalLink",
@@ -109,6 +122,7 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       description: "This applies only to 'work' type posts.",
       type: "text",
       width: "full",
+      valueType: "url",
     },
     {
       key: "placeIds",
@@ -140,7 +154,13 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       width: "full",
       row: "flags",
     },
-    { key: "order", label: "Order", type: "number", width: "fifth" },
+    {
+      key: "order",
+      label: "Order",
+      type: "number",
+      width: "fifth",
+      valueType: "number",
+    },
   ] },
   tags: { fields: [
     { key: "name", label: "Name", type: "text", width: "full", required: true },
@@ -165,29 +185,35 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
   places: { fields: [
     { key: "name", label: "Name", type: "text", width: "full", required: true },
     {
-      key: "lat",
-      label: "Latitude",
-      description: "-90 ~ 90",
-      type: "text",
-      width: "half",
-      row: "coordinates",
-      required: true,
-    },
-    {
-      key: "lng",
-      label: "Longitude",
-      description: "-180 ~ 180",
-      type: "text",
-      width: "half",
-      row: "coordinates",
-      required: true,
-    },
-    {
       key: "id",
       label: "Item ID",
       type: "copy",
       width: "full",
       editOnly: true,
+    },
+    {
+      key: "lat",
+      label: "Latitude",
+      description: "-90 to 90",
+      type: "text",
+      width: "half",
+      row: "coordinates",
+      required: true,
+      valueType: "number",
+      min: -90,
+      max: 90,
+    },
+    {
+      key: "lng",
+      label: "Longitude",
+      description: "-180 to 180",
+      type: "text",
+      width: "half",
+      row: "coordinates",
+      required: true,
+      valueType: "number",
+      min: -180,
+      max: 180,
     },
   ] },
   categories: { fields: [

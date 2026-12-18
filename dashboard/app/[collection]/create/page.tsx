@@ -2,19 +2,16 @@ import { notFound } from "next/navigation";
 import { ItemEditor } from "@/app/components/item-editor";
 import { collections, emptyDocument, type Collection } from "@/lib/db";
 
-function koreaDateTimeLocal() {
+function koreaDate() {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Seoul",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
   }).formatToParts(new Date());
   const value = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((part) => part.type === type)?.value ?? "";
-  return `${value("year")}-${value("month")}-${value("day")}T${value("hour")}:${value("minute")}`;
+  return `${value("year")}-${value("month")}-${value("day")}`;
 }
 
 export default async function CreatePage({
@@ -29,7 +26,7 @@ export default async function CreatePage({
       ? {
           collection,
           title: "",
-          publishedAt: koreaDateTimeLocal(),
+          publishedAt: koreaDate(),
           status: "draft",
           content: emptyDocument(),
           thumbnail: "",

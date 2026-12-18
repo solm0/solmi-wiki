@@ -35,7 +35,7 @@ export function Sidebar({
           <button
             className="sidebar-toggle"
             onClick={() => setCollapsed((value) => !value)}
-            aria-label={collapsed ? "사이드바 열기" : "사이드바 접기"}
+            aria-label={collapsed ? "Open sidebar" : "Collapse sidebar"}
           >
             <PanelLeft size={18} />
           </button>
@@ -62,7 +62,7 @@ export function Sidebar({
         <button
           className="sidebar-reopen"
           onClick={() => setCollapsed(false)}
-          aria-label="사이드바 열기"
+          aria-label="Open sidebar"
         >
           <PanelLeft size={18} />
         </button>

@@ -18,6 +18,8 @@ export function RelationshipSelector({
   type,
   ids,
   onChange,
+  onBlur,
+  error,
   multiple = true,
   onNavigate,
   readOnly = false,
@@ -27,6 +29,8 @@ export function RelationshipSelector({
   type: Kind;
   ids: string[];
   onChange: (ids: string[]) => void;
+  onBlur?: () => void;
+  error?: string;
   multiple?: boolean;
   onNavigate?: (href: string) => void;
   readOnly?: boolean;
@@ -74,12 +78,15 @@ export function RelationshipSelector({
       {description && <small className="field-description">{description}</small>}
       {!readOnly && <input
         value={query}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${type}-relationship-error` : undefined}
         onFocus={() => setOpen(true)}
+        onBlur={onBlur}
         onChange={(event) => {
           setQuery(event.target.value);
           setOpen(true);
         }}
-        placeholder={`${label} 검색`}
+        placeholder={`Search ${label}`}
       />}
       <div className="chips">
         {selected.map((option) => (
@@ -100,7 +107,7 @@ export function RelationshipSelector({
             )}
             {!readOnly && <button
               type="button"
-              aria-label={`${option.label} 제거`}
+              aria-label={`Remove ${option.label}`}
               onClick={() => onChange(ids.filter((id) => id !== option.id))}
             >
               ×
@@ -108,6 +115,7 @@ export function RelationshipSelector({
           </span>
         ))}
       </div>
+      {error && <small className="field-error" id={`${type}-relationship-error`}>{error}</small>}
       {!readOnly && open && (
         <div className="selector-options">
           {options
