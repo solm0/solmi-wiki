@@ -71,6 +71,7 @@ export type LinkNode = {
 export type InternalLinkNode = {
   type: 'internal-link';
   id: string;
+  targetBlockId?: string;
   children: FormattedText[];
 };
 

@@ -476,6 +476,7 @@ function SchemaField({
           value={draft.content ?? { type: "doc", content: [] }}
           onChange={(content) => set(field.key, content)}
           onValidationChange={(message) => setFieldError(field.key, message)}
+          postId={typeof draft.id === "string" ? draft.id : undefined}
           readOnly={readOnly}
         />
         {error && <small className="field-error" id={`${field.key}-error`}>{error}</small>}

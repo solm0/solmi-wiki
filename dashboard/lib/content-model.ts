@@ -330,6 +330,11 @@ export function convertLegacyDocument(input: unknown): ConvertedDocument {
       const previous = content.at(-1);
       if (link && previous?.type === "paragraph") {
         previous.content = [...(previous.content ?? []), link];
+        const following = legacy[index + 1];
+        if (following?.type === "paragraph") {
+          previous.content = [...(previous.content ?? []), ...inlineNodes(following.children)];
+          index += 1;
+        }
       } else if (link) {
         content.push({
           type: "paragraph",

@@ -18,10 +18,11 @@ export default function InlineInternalLink({
   const setHoveredId = useHoveredLink((state) => state.setId);
 
   if (internalLink) {
+    const target = `/${internalLink.id}/?${newParams}${internalLink.targetBlockId ? `#${encodeURIComponent(internalLink.targetBlockId)}` : ""}`;
     return (
       <span>
         <Link
-          href={`/${internalLink.id}/?${newParams}`}
+          href={target}
           target="_self"
           className="inline underline underline-offset-[0.4em] decoration-text-900 decoration-[1px] hover:text-text-700 hover:decoration-text-700 hover:cursor-ne-resize transition-colors duration-300"
           onMouseEnter={() => setHoveredId(internalLink.children?.[0].title || null, internalLink.id || null, true)}

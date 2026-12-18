@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   collections,
   deleteItem,
+  getItem,
   saveItem,
   type EditorCollection,
   type Item,
@@ -13,6 +14,26 @@ function collectionFrom(value: string): EditorCollection | null {
     value === "categories"
     ? (value as EditorCollection)
     : null;
+}
+
+export async function GET(
+  _request: NextRequest,
+  { params }: { params: Promise<{ collection: string; id: string }> },
+) {
+  const { collection: raw, id } = await params;
+  const collection = collectionFrom(raw);
+  if (!collection)
+    return NextResponse.json(
+      { errors: [{ field: "form", message: "Unknown collection." }] },
+      { status: 404 },
+    );
+  const item = await getItem(collection, id);
+  return item
+    ? NextResponse.json({ item })
+    : NextResponse.json(
+        { errors: [{ field: "form", message: "Item not found." }] },
+        { status: 404 },
+      );
 }
 
 export async function PUT(

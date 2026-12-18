@@ -1,0 +1,72 @@
+export type DocumentNode = {
+  type?: string;
+  text?: string;
+  attrs?: Record<string, unknown>;
+  marks?: unknown[];
+  content?: DocumentNode[];
+};
+
+export type InternalLinkTarget = {
+  targetPostId?: string;
+  targetBlockId?: string;
+};
+
+export type LinkableBlock = {
+  id: string;
+  type: string;
+  label: string;
+  level?: number;
+};
+
+const linkableTypes = new Set([
+  "paragraph", "heading", "bulletList", "orderedList", "blockquote",
+  "horizontalRule", "codeBlock", "quote", "notice", "carousel", "embed",
+  "componentPreview", "layout",
+]);
+
+function text(node: DocumentNode): string {
+  if (typeof node.text === "string") return node.text;
+  return (node.content ?? []).map(text).join(" ").replace(/\s+/g, " ").trim();
+}
+
+export function linkableBlocks(value: unknown): LinkableBlock[] {
+  const blocks: LinkableBlock[] = [];
+  const visit = (node: unknown, insideLayout = false) => {
+    if (Array.isArray(node)) return node.forEach((child) => visit(child, insideLayout));
+    if (!node || typeof node !== "object") return;
+    const current = node as DocumentNode;
+    const id = typeof current.attrs?.blockId === "string" ? current.attrs.blockId : "";
+    const isLayout = current.type === "layout";
+    if (!insideLayout && id && current.type && linkableTypes.has(current.type)) {
+      const level = current.type === "heading" ? Number(current.attrs?.level ?? 2) : undefined;
+      const fallback = current.type === "heading" ? `Heading ${level}` : current.type.replace(/([A-Z])/g, " $1");
+      blocks.push({ id, type: current.type, level, label: text(current) || fallback });
+    }
+    (current.content ?? []).forEach((child) => visit(child, insideLayout || isLayout));
+  };
+  visit(value);
+  return blocks;
+}
+
+export function internalLinkTargets(value: unknown): InternalLinkTarget[] {
+  const targets: InternalLinkTarget[] = [];
+  const visit = (node: unknown) => {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (!node || typeof node !== "object") return;
+    const current = node as DocumentNode;
+    for (const mark of current.marks ?? []) {
+      if (!mark || typeof mark !== "object") continue;
+      const candidate = mark as { type?: unknown; attrs?: Record<string, unknown> };
+      if (candidate.type !== "internalLink") continue;
+      const post = candidate.attrs?.targetPostId;
+      const block = candidate.attrs?.targetBlockId;
+      targets.push({
+        ...(typeof post === "string" && post ? { targetPostId: post } : {}),
+        ...(typeof block === "string" && block ? { targetBlockId: block } : {}),
+      });
+    }
+    (current.content ?? []).forEach(visit);
+  };
+  visit(value);
+  return targets;
+}

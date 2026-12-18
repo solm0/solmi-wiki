@@ -5,6 +5,7 @@ import { convertLegacyDocument, type ConvertedDocument } from "./content-model";
 import { editorSchemas, isCollectionReadOnly } from "./editor-schema";
 import { isValidUrl, validateEditorItem } from "./editor-validation";
 import { extractKeywords, extractPlainText } from "./keywords";
+import { internalLinkTargets, linkableBlocks } from "./internal-links";
 
 export type LegacyPost = {
   id: string;
@@ -346,6 +347,37 @@ function validatePost(item: Item): FieldError[] {
   return errors;
 }
 
+async function validateInternalLinks(
+  client: PoolClient,
+  postId: string,
+  content: ConvertedDocument,
+): Promise<FieldError[]> {
+  const errors: FieldError[] = [];
+  for (const target of internalLinkTargets(content)) {
+    if (!target.targetPostId && !target.targetBlockId) {
+      errors.push({ field: "content", message: "Select a post or block for every internal link." });
+      continue;
+    }
+    const targetPostId = target.targetPostId ?? postId;
+    let targetContent: ConvertedDocument | undefined = targetPostId === postId ? content : undefined;
+    if (!targetContent) {
+      const result = await client.query<{ content: unknown; dashboardContent: unknown }>(
+        `SELECT p."content", dpc."content" AS "dashboardContent" FROM "Post" p LEFT JOIN "DashboardPostContent" dpc ON dpc."postId"=p."id" WHERE p."id"=$1`,
+        [targetPostId],
+      );
+      const row = result.rows[0];
+      if (!row) {
+        errors.push({ field: "content", message: "The selected post no longer exists." });
+        continue;
+      }
+      targetContent = (row.dashboardContent as ConvertedDocument | null) ?? convertLegacyDocument(row.content);
+    }
+    if (target.targetBlockId && !linkableBlocks(targetContent).some((block) => block.id === target.targetBlockId))
+      errors.push({ field: "content", message: "The selected block no longer exists." });
+  }
+  return errors;
+}
+
 async function syncPostKeywords(
   client: PoolClient,
   postId: string,
@@ -401,6 +433,11 @@ async function writePost(item: Item, id?: string): Promise<WriteResult> {
         [...values, postId, JSON.stringify([])],
       );
     const content = item.content ?? emptyDocument();
+    const internalLinkErrors = await validateInternalLinks(client, postId, content);
+    if (internalLinkErrors.length) {
+      await client.query("ROLLBACK");
+      return { errors: internalLinkErrors };
+    }
     const legacy = await client.query<{ content: unknown }>(
       'SELECT "content" FROM "Post" WHERE "id"=$1',
       [postId],

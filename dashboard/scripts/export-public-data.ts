@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
+import { internalLinkTargets } from '../lib/internal-links';
 
 type PublicPostRow = {
   id: string;
@@ -18,35 +19,6 @@ type PublicPostRow = {
   tagId: string | null;
   tagName: string | null;
 };
-
-type DocumentNode = {
-  content?: unknown;
-  marks?: unknown;
-};
-
-function internalLinkIds(value: unknown): string[] {
-  const ids: string[] = [];
-  const visit = (node: unknown) => {
-    if (Array.isArray(node)) {
-      node.forEach(visit);
-      return;
-    }
-    if (!node || typeof node !== 'object') return;
-    const value = node as DocumentNode;
-    if (Array.isArray(value.marks)) {
-      for (const mark of value.marks) {
-        if (!mark || typeof mark !== 'object') continue;
-        const candidate = mark as { type?: unknown; attrs?: { targetPostId?: unknown } };
-        if (candidate.type !== 'internalLink') continue;
-        const id = candidate.attrs?.targetPostId;
-        if (typeof id === 'string' && id) ids.push(id);
-      }
-    }
-    visit(value.content);
-  };
-  visit(value);
-  return [...new Set(ids)];
-}
 
 function formatPublicCoordinate(value: string) {
   const coordinate = Number(value);
@@ -139,7 +111,7 @@ async function main() {
       title: post.title,
       tags: post.tagId ? { id: post.tagId, name: post.tagName ?? '' } : null,
       keywords: keywordsByPost.get(post.id) ?? [],
-      internalLinks: internalLinkIds(post.content)
+      internalLinks: [...new Set(internalLinkTargets(post.content).map((target) => target.targetPostId).filter((id): id is string => Boolean(id)))]
         .map((id) => postsById.get(id))
         .filter((target): target is PublicPostRow => Boolean(target))
         .map((target) => ({
