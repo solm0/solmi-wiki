@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { convertLegacyDocument, type ConvertedDocument } from "./content-model";
+import { editorSchemas, isCollectionReadOnly } from "./editor-schema";
 
 export type LegacyPost = {
   id: string;
@@ -46,7 +47,13 @@ export async function databaseHealth() {
   await getPool().query("SELECT 1");
 }
 
-export const collections = ["posts", "tags", "keywords", "places"] as const;
+export const collections = [
+  "posts",
+  "categories",
+  "tags",
+  "keywords",
+  "places",
+] as const;
 export type Collection = (typeof collections)[number];
 export type EditorCollection = Collection | "categories";
 export type CollectionRow = {
@@ -169,8 +176,17 @@ export async function listCollection(
       })),
     };
   }
-  if (collection === "tags" || collection === "keywords") {
-    const table = collection === "tags" ? "Tag" : "Keyword";
+  if (
+    collection === "tags" ||
+    collection === "keywords" ||
+    collection === "categories"
+  ) {
+    const table =
+      collection === "tags"
+        ? "Tag"
+        : collection === "keywords"
+          ? "Keyword"
+          : "Category";
     const result = await getPool().query<{ id: string; name: string }>(
       `SELECT "id", "name" FROM "${table}" WHERE "name" ILIKE $1 ORDER BY "name" LIMIT 500`,
       [query],
@@ -379,12 +395,14 @@ async function writePost(item: Item, id?: string): Promise<WriteResult> {
         JSON.stringify(content.warnings ?? []),
       ],
     );
-    await client.query('DELETE FROM "_Keyword_posts" WHERE "B"=$1', [postId]);
-    for (const keywordId of item.keywordIds ?? [])
-      await client.query(
-        'INSERT INTO "_Keyword_posts" ("A","B") VALUES ($1,$2) ON CONFLICT DO NOTHING',
-        [keywordId, postId],
-      );
+    if (item.keywordIds !== undefined) {
+      await client.query('DELETE FROM "_Keyword_posts" WHERE "B"=$1', [postId]);
+      for (const keywordId of item.keywordIds)
+        await client.query(
+          'INSERT INTO "_Keyword_posts" ("A","B") VALUES ($1,$2) ON CONFLICT DO NOTHING',
+          [keywordId, postId],
+        );
+    }
     await client.query('DELETE FROM "_Place_posts" WHERE "B"=$1', [postId]);
     for (const placeId of item.placeIds ?? [])
       await client.query(
@@ -410,6 +428,16 @@ export async function saveItem(
   item: Item,
   id?: string,
 ): Promise<WriteResult> {
+  if (isCollectionReadOnly(collection))
+    return { errors: [{ field: "form", message: "이 컬렉션은 대시보드에서 읽기 전용입니다.", code: "READ_ONLY" }] };
+  const readOnlyKeys = editorSchemas[collection].fields
+    .filter((field) => field.readOnly)
+    .map((field) => field.key);
+  if (readOnlyKeys.length) {
+    const writableItem: Record<string, unknown> = { ...item };
+    for (const key of readOnlyKeys) delete writableItem[key];
+    item = writableItem as Item;
+  }
   if (collection === "posts") return writePost(item, id);
   const name = item.name?.trim() ?? "";
   const errors: FieldError[] = [];
@@ -476,6 +504,8 @@ export async function deleteItem(
   collection: EditorCollection,
   id: string,
 ): Promise<WriteResult> {
+  if (isCollectionReadOnly(collection))
+    return { errors: [{ field: "form", message: "이 컬렉션은 대시보드에서 읽기 전용입니다.", code: "READ_ONLY" }] };
   const pool = getPool();
   try {
     if (collection === "tags") {
@@ -491,6 +521,14 @@ export async function deleteItem(
         collection === "keywords" ? "_Keyword_posts" : "_Place_posts";
       const rows = await pool.query<Option>(
         `SELECT p."id", p."title" AS "label" FROM "${table}" r JOIN "Post" p ON p."id"=r."B" WHERE r."A"=$1 LIMIT 10`,
+        [id],
+      );
+      if (rows.rows.length)
+        return { dependency: rows.rows.map((x) => x.label) };
+    }
+    if (collection === "categories") {
+      const rows = await pool.query<Option>(
+        'SELECT "id", "title" AS "label" FROM "Post" WHERE "categoryId"=$1 LIMIT 10',
         [id],
       );
       if (rows.rows.length)

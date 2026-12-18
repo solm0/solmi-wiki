@@ -85,9 +85,11 @@ function editableDocument(value: DocumentValue) {
 export function ContentEditor({
   value,
   onChange,
+  readOnly = false,
 }: {
   value: object;
   onChange: (value: object) => void;
+  readOnly?: boolean;
 }) {
   const original = useRef(value as DocumentValue);
   const seeded = useRef(false);
@@ -110,6 +112,7 @@ export function ContentEditor({
       ...legacyBlockExtensions,
     ],
     content: editableDocument(value as DocumentValue),
+    editable: !readOnly,
     onSelectionUpdate: () => setSelectionVersion((version) => version + 1),
     onUpdate: ({ editor }) => {
       const json = editor.getJSON() as { content?: unknown[] };
@@ -134,6 +137,9 @@ export function ContentEditor({
     });
     seeded.current = true;
   }, [editor, value]);
+  useEffect(() => {
+    editor?.setEditable(!readOnly);
+  }, [editor, readOnly]);
   if (!editor) return null;
   const button = (label: string, action: () => void, active = false) => (
     <button
@@ -160,7 +166,7 @@ export function ContentEditor({
 
   return (
     <div className="content-editor">
-      <div className="editor-tools" aria-label="Content editor toolbar">
+      {!readOnly && <div className="editor-tools" aria-label="Content editor toolbar">
         <select
           aria-label="Text style"
           value={style}
@@ -293,7 +299,7 @@ export function ContentEditor({
         {button("Layout", () =>
           editor.chain().focus().insertContent({ type: "layout", attrs: { blockId: crypto.randomUUID(), columns: [1, 1] }, content: [{ type: "layoutArea", attrs: { blockId: crypto.randomUUID() }, content: [{ type: "paragraph" }] }, { type: "layoutArea", attrs: { blockId: crypto.randomUUID() }, content: [{ type: "paragraph" }] }] }).run(),
         )}
-      </div>
+      </div>}
       <EditorContent editor={editor} />
       {legacy.length > 0 && (
         <aside className="legacy-content">

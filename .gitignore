@@ -42,6 +42,9 @@ dashboard/reports/*.json
 front/public/data-v2/
 .vercel
 
+# macOS launcher build output
+mac-launcher/dist/
+
 # keystone
 .keystone/
 keystone.db

@@ -6,18 +6,22 @@ import { operatorsFor, postFields, type ListField } from "@/lib/list-schema";
 
 export function ListControls({
   label,
+  singularLabel,
   total,
   page,
   sort,
   dir,
   columns,
+  canCreate = true,
 }: {
   label: string;
+  singularLabel: string;
   total: number;
   page: number;
   sort: string;
   dir: string;
   columns: string[];
+  canCreate?: boolean;
 }) {
   const router = useRouter(),
     params = useSearchParams(),
@@ -216,13 +220,13 @@ export function ListControls({
         >
           Reset to defaults
         </button>
-        <Link
+        {canCreate && <Link
           className="create"
           onClick={closeOthers}
           href={`${pathname}/create`}
         >
-          Create {label.slice(0, -1)}
-        </Link>
+          Create {singularLabel}
+        </Link>}
       </div>
       {params.get("field") && (
         <div className="filter-chip">

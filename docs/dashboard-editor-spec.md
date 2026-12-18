@@ -22,8 +22,8 @@ be updated whenever the editor behaviour or data model changes.
 | `/{type}/create` | `Posts > Create` | Create a new item. |
 | `/{type}/{id}` | `Posts > {item title}` | Edit an existing item. |
 
-`type` is one of `posts`, `tags`, `keywords`, or `places`. `Category` is a
-Post relation, not a first-level sidebar collection.
+`type` is one of `posts`, `categories`, `tags`, `keywords`, or `places`.
+Category is a first-level sidebar collection and an optional Post relation.
 
 ## Shared editor layout
 

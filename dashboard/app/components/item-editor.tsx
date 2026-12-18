@@ -9,6 +9,7 @@ import { RelationshipSelector } from "./relationship-selector";
 import { Sidebar } from "./sidebar";
 import {
   editorSchemas,
+  isCollectionReadOnly,
   type EditorCollection,
   type EditorField,
 } from "@/lib/editor-schema";
@@ -52,6 +53,7 @@ export function ItemEditor({
   );
   const dirty = JSON.stringify(draft) !== snapshot;
   const collection = draft.collection;
+  const collectionReadOnly = isCollectionReadOnly(collection);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (dirty) {
@@ -148,6 +150,7 @@ export function ItemEditor({
           <SchemaFields
             draft={draft}
             create={create}
+            collectionReadOnly={collectionReadOnly}
             set={set}
             error={fieldError}
             onNavigate={navigate}
@@ -159,15 +162,15 @@ export function ItemEditor({
           </span>
           {formError && <span className="form-error">{formError}</span>}
           <div>
-            <button
+            {!collectionReadOnly && <button
               type="button"
               className="save"
               disabled={!dirty || saving}
               onClick={save}
             >
               {saving ? "저장 중…" : "Save changes"}
-            </button>
-            {!create && (
+            </button>}
+            {!create && !collectionReadOnly && (
               <button
                 type="button"
                 className="delete"
@@ -253,6 +256,7 @@ function TextField({
   error,
   type = "text",
   required = false,
+  readOnly = false,
 }: {
   label: string;
   value: unknown;
@@ -261,6 +265,7 @@ function TextField({
   error?: string;
   type?: string;
   required?: boolean;
+  readOnly?: boolean;
 }) {
   return (
     <label className="field">
@@ -269,7 +274,8 @@ function TextField({
         type={type}
         value={String(value ?? "")}
         required={required}
-        onChange={(event) => set(name, event.target.value)}
+        readOnly={readOnly}
+        onChange={readOnly ? undefined : (event) => set(name, event.target.value)}
       />
       {error && <small className="field-error">{error}</small>}
     </label>
@@ -299,17 +305,19 @@ function CopyField({ label, value }: { label: string; value: string }) {
 function SchemaFields({
   draft,
   create,
+  collectionReadOnly,
   set,
   error,
   onNavigate,
 }: {
   draft: Item;
   create: boolean;
+  collectionReadOnly: boolean;
   set: (key: string, value: unknown) => void;
   error: (key: string) => string | undefined;
   onNavigate: (href: string) => void;
 }) {
-  const fields = editorSchemas[draft.collection].filter(
+  const fields = editorSchemas[draft.collection].fields.filter(
     (field) => !field.editOnly || !create,
   );
   const groups = fields.reduce<{ fields: EditorField[]; row?: string }[]>(
@@ -340,6 +348,7 @@ function SchemaFields({
                 set={set}
                 error={error(field.key)}
                 onNavigate={onNavigate}
+                readOnly={collectionReadOnly || field.readOnly}
                 key={field.key}
               />
             ))}
@@ -352,6 +361,7 @@ function SchemaFields({
               set={set}
               error={error(group.fields[0].key)}
               onNavigate={onNavigate}
+              readOnly={collectionReadOnly || group.fields[0].readOnly}
             />
           </div>
         ) : (
@@ -361,6 +371,7 @@ function SchemaFields({
             set={set}
             error={error(group.fields[0].key)}
             onNavigate={onNavigate}
+            readOnly={collectionReadOnly || group.fields[0].readOnly}
           />
         ),
       )}
@@ -374,22 +385,28 @@ function SchemaField({
   set,
   error,
   onNavigate,
+  readOnly = false,
 }: {
   field: EditorField;
   draft: Item;
   set: (key: string, value: unknown) => void;
   error?: string;
   onNavigate: (href: string) => void;
+  readOnly?: boolean;
 }) {
+  const blockHover = readOnly
+    ? { onMouseOverCapture: (event: React.MouseEvent) => event.stopPropagation() }
+    : {};
   if (field.type === "copy")
     return <CopyField label={field.label} value={String(draft.id ?? "")} />;
   if (field.type === "document")
     return (
-      <div className="field">
+      <div className={readOnly ? "field readonly-field" : "field"} {...blockHover}>
         <span>{field.label}</span>
         <ContentEditor
           value={draft.content ?? { type: "doc", content: [] }}
           onChange={(content) => set(field.key, content)}
+          readOnly={readOnly}
         />
       </div>
     );
@@ -397,39 +414,44 @@ function SchemaField({
     const raw = draft[field.key];
     const ids = Array.isArray(raw) ? raw.map(String) : raw ? [String(raw)] : [];
     return (
+      <div className={`field-wrap${readOnly ? " readonly-field" : ""}`} {...blockHover}>
       <RelationshipSelector
         label={field.label}
         type={field.relation}
         ids={ids}
         multiple={field.multiple}
+        readOnly={readOnly}
         onChange={(next) =>
           set(field.key, field.multiple ? next : (next[0] ?? ""))
         }
         onNavigate={onNavigate}
       />
+      </div>
     );
   }
   if (field.type === "checkbox")
     return (
-      <label className="check">
+      <label className={readOnly ? "check readonly-field" : "check"} {...blockHover}>
         <input
           type="checkbox"
           checked={Boolean(draft[field.key])}
-          onChange={(event) => set(field.key, event.target.checked)}
+          disabled={readOnly}
+          onChange={readOnly ? undefined : (event) => set(field.key, event.target.checked)}
         />
         {field.label}
       </label>
     );
   if (field.type === "segmented")
     return (
-      <label className="field">
+      <label className={readOnly ? "field readonly-field" : "field"} {...blockHover}>
         <span>{field.label}</span>
         <div className="status-toggle">
           {field.options?.map((option) => (
             <button
               type="button"
+              disabled={readOnly}
               className={draft[field.key] === option.value ? "active" : ""}
-              onClick={() => set(field.key, option.value)}
+              onClick={readOnly ? undefined : () => set(field.key, option.value)}
               key={option.value}
             >
               {option.label}
@@ -439,7 +461,8 @@ function SchemaField({
       </label>
     );
   return (
-    <TextField
+    <div className={`field-wrap${readOnly ? " readonly-field" : ""}`} {...blockHover}>
+      <TextField
       label={field.label}
       name={field.key}
       type={
@@ -453,6 +476,8 @@ function SchemaField({
       set={set}
       error={error}
       required={field.required}
+      readOnly={readOnly}
     />
+    </div>
   );
 }

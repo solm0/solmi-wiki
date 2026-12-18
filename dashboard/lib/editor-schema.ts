@@ -21,10 +21,18 @@ export type EditorField = {
   multiple?: boolean;
   options?: { label: string; value: string }[];
   editOnly?: boolean;
+  /** Displays a value without allowing the dashboard to change it. */
+  readOnly?: boolean;
 };
 
-export const editorSchemas: Record<EditorCollection, EditorField[]> = {
-  posts: [
+export type EditorCollectionSchema = {
+  /** Prevents create, update, and delete operations for the entire collection. */
+  readOnly?: boolean;
+  fields: EditorField[];
+};
+
+export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
+  posts: { fields: [
     {
       key: "title",
       label: "Title",
@@ -76,14 +84,6 @@ export const editorSchemas: Record<EditorCollection, EditorField[]> = {
       relation: "Category",
       multiple: false,
     },
-    { key: "content", label: "Content", type: "document", width: "full" },
-    { key: "thumbnail", label: "Thumbnail", type: "text", width: "full" },
-    {
-      key: "externalLink",
-      label: "External link",
-      type: "text",
-      width: "full",
-    },
     {
       key: "keywordIds",
       label: "Keywords",
@@ -91,6 +91,15 @@ export const editorSchemas: Record<EditorCollection, EditorField[]> = {
       width: "full",
       relation: "Keyword",
       multiple: true,
+      readOnly: true,
+    },
+    { key: "content", label: "Content", type: "document", width: "full" },
+    { key: "thumbnail", label: "Thumbnail", type: "text", width: "full" },
+    {
+      key: "externalLink",
+      label: "External link",
+      type: "text",
+      width: "full",
     },
     {
       key: "placeIds",
@@ -122,8 +131,8 @@ export const editorSchemas: Record<EditorCollection, EditorField[]> = {
       row: "flags",
     },
     { key: "order", label: "Order", type: "number", width: "fifth" },
-  ],
-  tags: [
+  ] },
+  tags: { fields: [
     { key: "name", label: "Name", type: "text", width: "full", required: true },
     {
       key: "id",
@@ -132,8 +141,8 @@ export const editorSchemas: Record<EditorCollection, EditorField[]> = {
       width: "full",
       editOnly: true,
     },
-  ],
-  keywords: [
+  ] },
+  keywords: { readOnly: true, fields: [
     { key: "name", label: "Name", type: "text", width: "full", required: true },
     {
       key: "id",
@@ -142,8 +151,8 @@ export const editorSchemas: Record<EditorCollection, EditorField[]> = {
       width: "full",
       editOnly: true,
     },
-  ],
-  places: [
+  ] },
+  places: { fields: [
     { key: "name", label: "Name", type: "text", width: "full", required: true },
     {
       key: "lat",
@@ -168,8 +177,8 @@ export const editorSchemas: Record<EditorCollection, EditorField[]> = {
       width: "full",
       editOnly: true,
     },
-  ],
-  categories: [
+  ] },
+  categories: { fields: [
     { key: "name", label: "Name", type: "text", width: "full", required: true },
     {
       key: "id",
@@ -178,5 +187,9 @@ export const editorSchemas: Record<EditorCollection, EditorField[]> = {
       width: "full",
       editOnly: true,
     },
-  ],
+  ] },
 };
+
+export function isCollectionReadOnly(collection: EditorCollection) {
+  return Boolean(editorSchemas[collection].readOnly);
+}

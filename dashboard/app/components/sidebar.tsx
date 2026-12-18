@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 const links = [
   ["posts", "Posts"],
+  ["categories", "Categories"],
   ["tags", "Tags"],
   ["keywords", "Keywords"],
   ["places", "Places"],

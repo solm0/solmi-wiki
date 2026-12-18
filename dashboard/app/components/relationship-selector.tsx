@@ -19,6 +19,7 @@ export function RelationshipSelector({
   onChange,
   multiple = true,
   onNavigate,
+  readOnly = false,
 }: {
   label: string;
   type: Kind;
@@ -26,6 +27,7 @@ export function RelationshipSelector({
   onChange: (ids: string[]) => void;
   multiple?: boolean;
   onNavigate?: (href: string) => void;
+  readOnly?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [options, setOptions] = useState<Option[]>([]);
@@ -42,6 +44,7 @@ export function RelationshipSelector({
       .then(setSelected);
   }, [type, ids.join(",")]);
   useEffect(() => {
+    if (readOnly) return;
     const timer = setTimeout(
       () =>
         fetch(`/api/relations?type=${type}&q=${encodeURIComponent(query)}`)
@@ -50,7 +53,7 @@ export function RelationshipSelector({
       120,
     );
     return () => clearTimeout(timer);
-  }, [type, query]);
+  }, [type, query, readOnly]);
   useEffect(() => {
     const close = (event: MouseEvent) => {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
@@ -66,7 +69,7 @@ export function RelationshipSelector({
   return (
     <label className="field relationship" ref={root}>
       <span>{label}</span>
-      <input
+      {!readOnly && <input
         value={query}
         onFocus={() => setOpen(true)}
         onChange={(event) => {
@@ -74,11 +77,11 @@ export function RelationshipSelector({
           setOpen(true);
         }}
         placeholder={`${label} 검색`}
-      />
+      />}
       <div className="chips">
         {selected.map((option) => (
           <span className="chip" key={option.id}>
-            {type === "Tag" || type === "Keyword" || type === "Category" ? (
+            {!readOnly && (type === "Tag" || type === "Keyword" || type === "Category") ? (
               <Link
                 href={`/${paths[type]}/${option.id}`}
                 onClick={(event) => {
@@ -92,17 +95,17 @@ export function RelationshipSelector({
             ) : (
               <span>{option.label}</span>
             )}
-            <button
+            {!readOnly && <button
               type="button"
               aria-label={`${option.label} 제거`}
               onClick={() => onChange(ids.filter((id) => id !== option.id))}
             >
               ×
-            </button>
+            </button>}
           </span>
         ))}
       </div>
-      {open && (
+      {!readOnly && open && (
         <div className="selector-options">
           {options
             .filter((option) => !ids.includes(option.id))
