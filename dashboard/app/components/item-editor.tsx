@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { ContentEditor } from "./content-editor";
 import { RelationshipSelector } from "./relationship-selector";
+import { CloudinaryThumbnailPicker } from "./cloudinary-thumbnail-picker";
 import { Sidebar } from "./sidebar";
 import {
   editorSchemas,
@@ -87,6 +88,11 @@ export function ItemEditor({
   };
   const fieldError = (key: string) =>
     errors.find((error) => error.field === key)?.message;
+  const setFieldError = (field: string, message?: string) =>
+    setErrors((current) => [
+      ...current.filter((error) => error.field !== field),
+      ...(message ? [{ field, message }] : []),
+    ]);
   const navigate = (href: string) => {
     if (dirty) setPendingNavigation(href);
     else router.push(href);
@@ -172,6 +178,7 @@ export function ItemEditor({
             collectionReadOnly={collectionReadOnly}
             set={set}
             error={fieldError}
+            setFieldError={setFieldError}
             onBlur={validateFieldOnBlur}
             onNavigate={navigate}
           />
@@ -350,6 +357,7 @@ function SchemaFields({
   collectionReadOnly,
   set,
   error,
+  setFieldError,
   onBlur,
   onNavigate,
 }: {
@@ -358,6 +366,7 @@ function SchemaFields({
   collectionReadOnly: boolean;
   set: (key: string, value: unknown) => void;
   error: (key: string) => string | undefined;
+  setFieldError: (field: string, message?: string) => void;
   onBlur: (key: string, value: unknown) => void;
   onNavigate: (href: string) => void;
 }) {
@@ -391,6 +400,7 @@ function SchemaFields({
                 draft={draft}
                 set={set}
                 error={error(field.key)}
+                setFieldError={setFieldError}
                 onBlur={onBlur}
                 onNavigate={onNavigate}
                 readOnly={collectionReadOnly || field.readOnly}
@@ -405,6 +415,7 @@ function SchemaFields({
               draft={draft}
               set={set}
               error={error(group.fields[0].key)}
+              setFieldError={setFieldError}
               onBlur={onBlur}
               onNavigate={onNavigate}
               readOnly={collectionReadOnly || group.fields[0].readOnly}
@@ -417,6 +428,7 @@ function SchemaFields({
             draft={draft}
             set={set}
             error={error(group.fields[0].key)}
+            setFieldError={setFieldError}
             onBlur={onBlur}
             onNavigate={onNavigate}
             readOnly={collectionReadOnly || group.fields[0].readOnly}
@@ -432,6 +444,7 @@ function SchemaField({
   draft,
   set,
   error,
+  setFieldError,
   onBlur,
   onNavigate,
   readOnly = false,
@@ -440,6 +453,7 @@ function SchemaField({
   draft: Item;
   set: (key: string, value: unknown) => void;
   error?: string;
+  setFieldError: (field: string, message?: string) => void;
   onBlur: (key: string, value: unknown) => void;
   onNavigate: (href: string) => void;
   readOnly?: boolean;
@@ -535,7 +549,20 @@ function SchemaField({
     );
   return (
     <div className={`field-wrap${readOnly ? " readonly-field" : ""}`} {...blockHover}>
-      <TextField
+      {field.key === "thumbnail" ? (
+        <div className="field">
+          <span>{field.label}</span>
+          <FieldDescription>{field.description}</FieldDescription>
+          <CloudinaryThumbnailPicker
+            value={String(draft.thumbnail ?? "")}
+            error={error}
+            disabled={readOnly}
+            onChange={(publicId) => set(field.key, publicId)}
+            onBlur={(publicId) => onBlur(field.key, publicId)}
+            onError={(message) => setFieldError(field.key, message)}
+          />
+        </div>
+      ) : <TextField
       label={field.label}
       description={field.description}
       name={field.key}
@@ -557,7 +584,7 @@ function SchemaField({
       max={field.max}
       placeholder={field.placeholder}
       readOnly={readOnly}
-    />
+    />}
     </div>
   );
 }

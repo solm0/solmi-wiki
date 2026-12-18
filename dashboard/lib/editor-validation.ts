@@ -26,7 +26,7 @@ function isValidUrl(value: string) {
 }
 
 function isValidCloudinaryPublicId(value: string) {
-  return !/^https?:\/\//i.test(value) && /^[\w./ -]+$/u.test(value);
+  return !/^https?:\/\//i.test(value) && /^[\p{L}\p{N}_.\/ -]+$/u.test(value);
 }
 
 export function validateEditorField(

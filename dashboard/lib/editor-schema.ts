@@ -95,7 +95,7 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       row: "taxonomy",
       relation: "Category",
       multiple: false,
-      required: true,
+      // required: true,
     },
     {
       key: "keywordIds",
@@ -123,6 +123,7 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       type: "text",
       width: "full",
       valueType: "url",
+      placeholder: "https://",
     },
     {
       key: "placeIds",
