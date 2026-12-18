@@ -54,6 +54,7 @@ export function ItemEditor({
   const [pendingNavigation, setPendingNavigation] = useState<string | null>(
     null,
   );
+  const [resetToken, setResetToken] = useState(0);
   const dirty = JSON.stringify(draft) !== snapshot;
   const collection = draft.collection;
   const collectionReadOnly = isCollectionReadOnly(collection);
@@ -96,6 +97,12 @@ export function ItemEditor({
   const navigate = (href: string) => {
     if (dirty) setPendingNavigation(href);
     else router.push(href);
+  };
+  const discardChanges = () => {
+    setDraft(copy(JSON.parse(snapshot)));
+    setErrors([]);
+    setTouched(new Set());
+    setResetToken((value) => value + 1);
   };
   async function save() {
     setSaving(true);
@@ -181,22 +188,11 @@ export function ItemEditor({
             setFieldError={setFieldError}
             onBlur={validateFieldOnBlur}
             onNavigate={navigate}
+            resetToken={resetToken}
           />
         </main>
         <div className="editor-toolbar">
-          <span className={dirty ? "dirty" : "saved"}>
-            {dirty ? "Unsaved changes" : "Saved"}
-          </span>
-          {formError && <span className="form-error">{formError}</span>}
-          <div>
-            {!collectionReadOnly && <button
-              type="button"
-              className="save"
-              disabled={!dirty || saving}
-              onClick={save}
-            >
-              {saving ? "Saving…" : "Save changes"}
-            </button>}
+          <div className="editor-toolbar-left">
             {!create && !collectionReadOnly && (
               <button
                 type="button"
@@ -207,6 +203,18 @@ export function ItemEditor({
                 Delete
               </button>
             )}
+            {formError && <span className="form-error">{formError}</span>}
+          </div>
+          <div className="editor-toolbar-actions">
+            {dirty && <button type="button" className="discard" disabled={saving} onClick={discardChanges}>Discard changes</button>}
+            {!collectionReadOnly && <button
+              type="button"
+              className="save"
+              disabled={!dirty || saving}
+              onClick={save}
+            >
+              {saving ? "Saving…" : "Save changes"}
+            </button>}
           </div>
         </div>
         {confirming && (
@@ -360,6 +368,7 @@ function SchemaFields({
   setFieldError,
   onBlur,
   onNavigate,
+  resetToken,
 }: {
   draft: Item;
   create: boolean;
@@ -369,9 +378,10 @@ function SchemaFields({
   setFieldError: (field: string, message?: string) => void;
   onBlur: (key: string, value: unknown) => void;
   onNavigate: (href: string) => void;
+  resetToken: number;
 }) {
   const fields = editorSchemas[draft.collection].fields.filter(
-    (field) => !field.editOnly || !create,
+    (field) => (!field.editOnly || !create) && !(draft.collection === "posts" && field.key === "placeIds"),
   );
   const groups = fields.reduce<{ fields: EditorField[]; row?: string }[]>(
     (rows, field) => {
@@ -403,6 +413,7 @@ function SchemaFields({
                 setFieldError={setFieldError}
                 onBlur={onBlur}
                 onNavigate={onNavigate}
+                resetToken={resetToken}
                 readOnly={collectionReadOnly || field.readOnly}
                 key={field.key}
               />
@@ -418,6 +429,7 @@ function SchemaFields({
               setFieldError={setFieldError}
               onBlur={onBlur}
               onNavigate={onNavigate}
+              resetToken={resetToken}
               readOnly={collectionReadOnly || group.fields[0].readOnly}
             />
           </div>
@@ -431,6 +443,7 @@ function SchemaFields({
             setFieldError={setFieldError}
             onBlur={onBlur}
             onNavigate={onNavigate}
+            resetToken={resetToken}
             readOnly={collectionReadOnly || group.fields[0].readOnly}
           />
         ),
@@ -447,6 +460,7 @@ function SchemaField({
   setFieldError,
   onBlur,
   onNavigate,
+  resetToken,
   readOnly = false,
 }: {
   field: EditorField;
@@ -456,6 +470,7 @@ function SchemaField({
   setFieldError: (field: string, message?: string) => void;
   onBlur: (key: string, value: unknown) => void;
   onNavigate: (href: string) => void;
+  resetToken: number;
   readOnly?: boolean;
 }) {
   const blockHover = readOnly
@@ -473,11 +488,13 @@ function SchemaField({
         <span>{field.label}</span>
         <FieldDescription>{field.description}</FieldDescription>
         <ContentEditor
+          key={resetToken}
           value={draft.content ?? { type: "doc", content: [] }}
           onChange={(content) => set(field.key, content)}
           onValidationChange={(message) => setFieldError(field.key, message)}
           postId={typeof draft.id === "string" ? draft.id : undefined}
           readOnly={readOnly}
+          validationError={error}
         />
         {error && <small className="field-error" id={`${field.key}-error`}>{error}</small>}
       </div>

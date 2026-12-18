@@ -142,6 +142,7 @@ export type RichTextNode =
   | CarouselNode
   | IframeNode
   | PlaceNode
+  | DashboardPlaceNode
   | FootnoteNode
   | ComponentPreviewNode
 
@@ -290,6 +291,12 @@ export type PlaceNode = {
     children: FormattedText[],
   }[],
   component: 'place',
+}
+
+export type DashboardPlaceNode = {
+  type: 'place';
+  attrs: { blockId: string; placeId: string | null };
+  children?: never[];
 }
 
 export type FootnoteNode = {

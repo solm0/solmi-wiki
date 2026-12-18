@@ -14,16 +14,19 @@ import Iframe from "./document/iframe";
 import PlacePlaceholder from "./document/PlacePlaceholder";
 import FootNote from "./document/Footnote";
 import { usePlaceList } from "../lib/zustand/usePlaceList";
+import type { PlaceOccurrence } from "../lib/zustand/usePlaceList";
+import { useEffect } from "react";
 import CmpPreview from "./document/CmpPreview";
 
 function ContentItem({
   document, idx,
-  placesData,
+  placesData, occurrence,
   muteMedia,
 }:{
   document: RichTextNode;
   idx: number;
-  placesData?: Place[];
+  placesData?: PlaceOccurrence[];
+  occurrence?: PlaceOccurrence;
   muteMedia: boolean;
 }) {
   switch (document.type) {
@@ -55,7 +58,7 @@ function ContentItem({
       )
     case 'layout':
       return (
-        <LayoutBlock layout={document} muteMedia={muteMedia} />
+        <LayoutBlock layout={document} muteMedia={muteMedia} occurrences={placesData} />
       )
     case 'component-block':
       switch (document.component) {
@@ -89,7 +92,7 @@ function ContentItem({
         case 'place':
           const placeId = document.children?.[0].children?.[0].text;
           return (
-            <PlacePlaceholder placeId={placeId} places={placesData}/>
+            <PlacePlaceholder blockId={occurrence?.blockId ?? placeId} placeId={placeId} places={placesData}/>
           )
         case 'footnote':
           return (
@@ -104,33 +107,24 @@ function ContentItem({
 }
 
 export default function Content({
-  post, places, muteMedia = false,
+  post, places, muteMedia = false, occurrences: suppliedOccurrences,
 }: {
   post: RichTextNode[];
   places?: Place[];
   muteMedia?: boolean;
+  occurrences?: PlaceOccurrence[];
 }) {
   const setGlobalPlaces = usePlaceList(s => s.setPlaces);
-  let accumulated: Place[] = [];
+  const occurrences = suppliedOccurrences ?? collectOccurrences(post, places);
+  useEffect(() => { setGlobalPlaces(occurrences); }, [occurrences, setGlobalPlaces]);
 
   return (
     <>
       {post?.map((document, idx) => {
-        let placesDataForThisNode = accumulated; // 이전까지 누적된 배열
-
-        if (
-          document.type === "component-block" &&
-          document.component === "place"
-        ) {
-          const placeId = document.children?.[0]?.children?.[0]?.text;
-          const placeObj = places?.find((p) => p.id === placeId);
-
-          if (placeObj) {
-            accumulated = [...accumulated, placeObj];
-            placesDataForThisNode = accumulated; // 자기 자신까지 포함
-            setGlobalPlaces(accumulated);
-          }
-        }
+        const legacyPlaceId = document.type === "component-block" && document.component === "place" ? document.children?.[0]?.children?.[0]?.text : undefined;
+        const placeId = document.type === "place" ? document.attrs?.placeId ?? undefined : legacyPlaceId;
+        const blockId = document.type === "place" ? document.attrs?.blockId : legacyPlaceId;
+        const occurrence = placeId && blockId ? occurrences.find((item) => item.blockId === blockId) : undefined;
 
         return (
           <div
@@ -144,7 +138,8 @@ export default function Content({
             <ContentItem
               document={document}
               idx={idx}
-              placesData={placesDataForThisNode} // 순서대로 된 places
+              placesData={occurrences}
+              occurrence={occurrence}
               muteMedia={muteMedia}
             />
           </div>
@@ -152,4 +147,19 @@ export default function Content({
       })}
     </>
   )
+}
+
+function collectOccurrences(post: RichTextNode[] | undefined, places: Place[] | undefined, result: PlaceOccurrence[] = []): PlaceOccurrence[] {
+  for (const document of post ?? []) {
+    if (document.type === "layout") {
+      for (const area of document.children ?? []) collectOccurrences(area.children, places, result);
+      continue;
+    }
+    const legacyPlaceId = document.type === "component-block" && document.component === "place" ? document.children?.[0]?.children?.[0]?.text : undefined;
+    const placeId = document.type === "place" ? document.attrs?.placeId ?? undefined : legacyPlaceId;
+    const blockId = document.type === "place" ? document.attrs?.blockId : legacyPlaceId;
+    const place = placeId ? places?.find((item) => item.id === placeId) : undefined;
+    if (place && typeof placeId === "string" && typeof blockId === "string") result.push({ ...place, placeId, blockId });
+  }
+  return result;
 }

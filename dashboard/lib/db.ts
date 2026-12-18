@@ -347,6 +347,42 @@ function validatePost(item: Item): FieldError[] {
   return errors;
 }
 
+function placeIdsInContent(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(placeIdsInContent);
+  if (!value || typeof value !== "object") return [];
+  const node = value as { type?: unknown; attrs?: { placeId?: unknown }; content?: unknown };
+  const own = node.type === "place" && typeof node.attrs?.placeId === "string"
+    ? [node.attrs.placeId.trim()]
+    : [];
+  return [...own, ...placeIdsInContent(node.content)];
+}
+
+function hasUnselectedPlace(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(hasUnselectedPlace);
+  if (!value || typeof value !== "object") return false;
+  const node = value as { type?: unknown; attrs?: { placeId?: unknown }; content?: unknown };
+  if (node.type === "place" && (typeof node.attrs?.placeId !== "string" || !node.attrs.placeId.trim())) return true;
+  return hasUnselectedPlace(node.content);
+}
+
+async function validatePlaces(
+  client: PoolClient,
+  content: ConvertedDocument,
+): Promise<FieldError[]> {
+  const ids = placeIdsInContent(content);
+  if (hasUnselectedPlace(content) || ids.some((id) => !id))
+    return [{ field: "content", message: "Select a place for every Place block." }];
+  const uniqueIds = [...new Set(ids)];
+  if (!uniqueIds.length) return [];
+  const result = await client.query<{ id: string }>(
+    'SELECT "id" FROM "Place" WHERE "id" = ANY($1::text[])',
+    [uniqueIds],
+  );
+  return result.rows.length === uniqueIds.length
+    ? []
+    : [{ field: "content", message: "One or more selected places no longer exist." }];
+}
+
 async function validateInternalLinks(
   client: PoolClient,
   postId: string,
@@ -438,6 +474,11 @@ async function writePost(item: Item, id?: string): Promise<WriteResult> {
       await client.query("ROLLBACK");
       return { errors: internalLinkErrors };
     }
+    const placeErrors = await validatePlaces(client, content);
+    if (placeErrors.length) {
+      await client.query("ROLLBACK");
+      return { errors: placeErrors };
+    }
     const legacy = await client.query<{ content: unknown }>(
       'SELECT "content" FROM "Post" WHERE "id"=$1',
       [postId],
@@ -453,7 +494,7 @@ async function writePost(item: Item, id?: string): Promise<WriteResult> {
     );
     await syncPostKeywords(client, postId, content);
     await client.query('DELETE FROM "_Place_posts" WHERE "B"=$1', [postId]);
-    for (const placeId of item.placeIds ?? [])
+    for (const placeId of [...new Set(placeIdsInContent(content))])
       await client.query(
         'INSERT INTO "_Place_posts" ("A","B") VALUES ($1,$2) ON CONFLICT DO NOTHING',
         [placeId, postId],

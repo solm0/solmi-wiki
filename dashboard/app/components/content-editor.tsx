@@ -95,12 +95,13 @@ const editableNodeTypes = new Set([
   "carousel",
   "embed",
   "componentPreview",
+  "place",
   "layout",
   "layoutArea",
 ]);
 const blockNodeTypes = new Set([
   "paragraph", "heading", "bulletList", "orderedList", "listItem", "blockquote", "horizontalRule",
-  "codeBlock", "quote", "notice", "carousel", "embed", "componentPreview", "layout", "layoutArea",
+  "codeBlock", "quote", "notice", "carousel", "embed", "componentPreview", "place", "layout", "layoutArea",
 ]);
 const editableMarks = new Set([
   "bold",
@@ -126,6 +127,12 @@ const toolbarIcons: Record<string, ReactNode> = {
 
 function editableDocument(value: DocumentValue) {
   const clean = (node: any): any | null => {
+    if (node?.type === "legacyPlace") {
+      return {
+        type: "place",
+        attrs: { blockId: node.attrs?.blockId ?? crypto.randomUUID(), placeId: node.attrs?.placeId ?? null },
+      };
+    }
     if (!editableNodeTypes.has(node?.type)) return null;
     if (node.type === "text" && typeof node.text !== "string") return null;
     if (node.type === "text" && node.text.length === 0) return null;
@@ -147,7 +154,7 @@ function editableDocument(value: DocumentValue) {
             ? { blockId: preservedBlockId, start: node.attrs?.start ?? 1 }
             : ["bulletList", "listItem", "blockquote", "horizontalRule"].includes(node.type)
               ? { blockId: preservedBlockId }
-            : ["codeBlock", "quote", "notice", "carousel", "embed", "componentPreview", "layout", "layoutArea"].includes(node.type)
+            : ["codeBlock", "quote", "notice", "carousel", "embed", "componentPreview", "place", "layout", "layoutArea"].includes(node.type)
               ? { ...node.attrs, blockId: preservedBlockId }
               : undefined;
     return {
@@ -185,12 +192,14 @@ export function ContentEditor({
   onValidationChange,
   postId,
   readOnly = false,
+  validationError,
 }: {
   value: object;
   onChange: (value: object) => void;
   onValidationChange?: (message?: string) => void;
   postId?: string;
   readOnly?: boolean;
+  validationError?: string;
 }) {
   const original = useRef(value as DocumentValue);
   const seeded = useRef(false);
@@ -240,7 +249,7 @@ export function ContentEditor({
       setHasInvalidLink(invalidLink);
       onValidationChange?.(invalidLink ? "Enter a valid URL." : undefined);
       const legacy = (original.current.content ?? []).filter((node: any) =>
-        ["legacyNode", "unsupportedLegacyNode", "legacyPlace"].includes(
+        ["legacyNode", "unsupportedLegacyNode"].includes(
           node.type,
         ),
       );
@@ -395,13 +404,14 @@ export function ContentEditor({
     clearTemporaryLinkSelection();
     setInternalLinkPopover(null);
   };
-  const insertBlock = (type: "codeBlock" | "quote" | "notice" | "carousel" | "embed" | "componentPreview" | "layout") => {
+  const insertBlock = (type: "codeBlock" | "quote" | "notice" | "carousel" | "embed" | "componentPreview" | "place" | "layout") => {
     const content = type === "codeBlock" ? { type, attrs: { blockId: crypto.randomUUID() } }
       : type === "quote" ? { type, attrs: { blockId: crypto.randomUUID(), attribution: "" }, content: [{ type: "paragraph" }] }
       : type === "notice" ? { type, attrs: { blockId: crypto.randomUUID(), intent: "info" }, content: [{ type: "paragraph" }] }
       : type === "carousel" ? { type, attrs: { blockId: crypto.randomUUID(), items: [] } }
       : type === "embed" ? { type, attrs: { blockId: crypto.randomUUID(), src: "", aspectRatio: "video" } }
       : type === "componentPreview" ? { type, attrs: { blockId: crypto.randomUUID(), componentName: "" } }
+      : type === "place" ? { type, attrs: { blockId: crypto.randomUUID(), placeId: null } }
       : { type, attrs: { blockId: crypto.randomUUID(), columns: [1, 1] }, content: [{ type: "layoutArea", attrs: { blockId: crypto.randomUUID() }, content: [{ type: "paragraph" }] }, { type: "layoutArea", attrs: { blockId: crypto.randomUUID() }, content: [{ type: "paragraph" }] }] };
     const chain = editor.chain().focus();
     if (slashPopover) chain.deleteRange({ from: slashPopover.from, to: editor.state.selection.from });
@@ -435,7 +445,7 @@ export function ContentEditor({
     <button type="button" className="toolbar-menu-item" onMouseDown={(event) => { event.preventDefault(); action(); setToolbarMenu(null); }}>{label}</button>
   );
   const legacy = (original.current.content ?? []).filter((node: any) =>
-    ["legacyNode", "unsupportedLegacyNode", "legacyPlace"].includes(node.type),
+    ["legacyNode", "unsupportedLegacyNode"].includes(node.type),
   );
   const style = editor.isActive("heading", { level: 2 })
     ? "h2"
@@ -454,7 +464,7 @@ export function ContentEditor({
   return (
     <>
       {expanded && <div className="content-expand-backdrop" onClick={() => setExpanded(false)} />}
-    <div className={`content-editor${hasInvalidLink ? " has-invalid-link" : ""}${linkPopover ? " link-popover-open" : ""}${expanded ? " is-expanded" : ""}`} style={contentHeight && !expanded ? { height: contentHeight } : undefined}>
+    <div className={`content-editor${hasInvalidLink || validationError ? " has-invalid-link" : ""}${validationError ? " has-place-error" : ""}${linkPopover ? " link-popover-open" : ""}${expanded ? " is-expanded" : ""}`} style={contentHeight && !expanded ? { height: contentHeight } : undefined}>
       {!readOnly && <div className="editor-tools" aria-label="Content editor toolbar"><div className="toolbar-group toolbar-primary">
         <div className="toolbar-menu"><button type="button" data-tooltip="heading" aria-label="heading" className={toolbarMenu === "heading" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); setToolbarMenu(toolbarMenu === "heading" ? null : "heading"); }}><Heading /><ChevronDown className="toolbar-chevron" /></button>{toolbarMenu === "heading" && <div className="toolbar-dropdown">{menuItem("Paragraph", () => editor.chain().focus().setParagraph().run())}{menuItem("Heading 2", () => editor.chain().focus().toggleHeading({ level: 2 }).run())}{menuItem("Heading 3", () => editor.chain().focus().toggleHeading({ level: 3 }).run())}{menuItem("Heading 4", () => editor.chain().focus().toggleHeading({ level: 4 }).run())}</div>}</div>
         {button(
@@ -508,11 +518,19 @@ export function ContentEditor({
           editor.chain().focus().setHorizontalRule().run(),
         )}
         </div><div className="toolbar-group toolbar-fixed"><div className="toolbar-menu"><button type="button" data-tooltip="text align" aria-label="text align" className={toolbarMenu === "align" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); setToolbarMenu(toolbarMenu === "align" ? null : "align"); }}><AlignLeft /><ChevronDown className="toolbar-chevron" /></button>{toolbarMenu === "align" && <div className="toolbar-dropdown toolbar-icon-dropdown">{button("align left", () => editor.chain().focus().setTextAlign("left").run(), editor.getAttributes("paragraph").textAlign === "left")}{button("align center", () => editor.chain().focus().setTextAlign("center").run(), editor.getAttributes("paragraph").textAlign === "center")}{button("align right", () => editor.chain().focus().setTextAlign("right").run(), editor.getAttributes("paragraph").textAlign === "right")}</div>}</div></div><div className="toolbar-group toolbar-fixed">
-        <div className="toolbar-menu"><button type="button" data-tooltip="more" aria-label="more" className={toolbarMenu === "more" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); setToolbarMenu(toolbarMenu === "more" ? null : "more"); }}><Ellipsis /></button>{toolbarMenu === "more" && <div className="toolbar-dropdown">{menuItem("Code block", () => insertBlock("codeBlock"))}{menuItem("Quote", () => insertBlock("quote"))}{menuItem("Notice", () => insertBlock("notice"))}{menuItem("Carousel", () => insertBlock("carousel"))}{menuItem("Embed", () => insertBlock("embed"))}{menuItem("Component preview", () => insertBlock("componentPreview"))}{menuItem("Layout", () => insertBlock("layout"))}</div>}</div></div>
+        <div className="toolbar-menu"><button type="button" data-tooltip="more" aria-label="more" className={toolbarMenu === "more" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); setToolbarMenu(toolbarMenu === "more" ? null : "more"); }}><Ellipsis /></button>{toolbarMenu === "more" && <div className="toolbar-dropdown">{menuItem("Code block", () => insertBlock("codeBlock"))}{menuItem("Place", () => insertBlock("place"))}{menuItem("Quote", () => insertBlock("quote"))}{menuItem("Notice", () => insertBlock("notice"))}{menuItem("Carousel", () => insertBlock("carousel"))}{menuItem("Embed", () => insertBlock("embed"))}{menuItem("Component preview", () => insertBlock("componentPreview"))}{menuItem("Layout", () => insertBlock("layout"))}</div>}</div></div>
       </div>}
       <div className="content-scroll-area">
         <EditorContent
           editor={editor}
+          onKeyDownCapture={(event) => {
+            if (!slashPopover || event.key !== "Enter") return;
+            const first = (["codeBlock", "place", "quote", "notice", "carousel", "embed", "componentPreview", "layout"] as const)
+              .find((item) => item.toLowerCase().includes(slashPopover.query));
+            if (!first) return;
+            event.preventDefault();
+            insertBlock(first);
+          }}
           onClick={(event) => {
             const link = (event.target as HTMLElement).closest("a");
             if (!link) return;
@@ -522,7 +540,7 @@ export function ContentEditor({
       </div>
       <button type="button" className="content-expand" aria-label={expanded ? "Reduce content editor" : "Expand content editor"} onClick={() => setExpanded((value) => !value)}>{expanded ? <Minimize2 size={17} /> : <Expand size={17} />}</button>
       {!expanded && <button type="button" className="content-resize" aria-label="Resize content editor" onPointerDown={startResize}><GripHorizontal size={18} /></button>}
-      {slashPopover && <div className="slash-popover" style={{ left: slashPopover.position.left, top: slashPopover.position.top }} role="listbox">{(["codeBlock", "quote", "notice", "carousel", "embed", "componentPreview", "layout"] as const).filter((item) => item.toLowerCase().includes(slashPopover.query)).map((item) => <button type="button" key={item} onMouseDown={(event) => { event.preventDefault(); insertBlock(item); }}>{item === "codeBlock" ? "Code block" : item === "componentPreview" ? "Component preview" : item[0].toUpperCase() + item.slice(1)}</button>)}</div>}
+      {slashPopover && <div className="slash-popover" style={{ left: slashPopover.position.left, top: slashPopover.position.top }} role="listbox">{(["codeBlock", "place", "quote", "notice", "carousel", "embed", "componentPreview", "layout"] as const).filter((item) => item.toLowerCase().includes(slashPopover.query)).map((item, index) => <button type="button" className={index === 0 ? "active" : ""} key={item} onMouseDown={(event) => { event.preventDefault(); insertBlock(item); }}>{item === "codeBlock" ? "Code block" : item === "componentPreview" ? "Component preview" : item[0].toUpperCase() + item.slice(1)}</button>)}</div>}
       {linkPopover && (
         <div
           ref={popoverRef}

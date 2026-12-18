@@ -9,6 +9,13 @@ import {
   type ReactNodeViewProps,
 } from "@tiptap/react";
 import type { ComponentType, ReactNode } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { X } from "lucide-react";
+import { SingleCombobox, type ComboboxOption } from "./single-combobox";
+import { IconButton } from "./icon-button";
+import { editorSchemas } from "@/lib/editor-schema";
+import { validateEditorField, type FieldError } from "@/lib/editor-validation";
 
 type MediaItem = {
   id: string;
@@ -122,6 +129,69 @@ function LayoutView(props: ViewProps) {
 }
 function AreaView(props: ViewProps) { return <NodeViewWrapper className="layout-area-editor"><NodeViewContent /></NodeViewWrapper>; }
 
+type PlaceDraft = { id?: string; name: string; lat: string; lng: string; collection: "places" };
+
+function PlaceEditorModal({ place, onClose, onSaved, onDeleted }: { place?: PlaceDraft; onClose: () => void; onSaved: (place: PlaceDraft) => void; onDeleted: () => void }) {
+  const [draft, setDraft] = useState<PlaceDraft>(place ?? { collection: "places", name: "", lat: "", lng: "" });
+  const [errors, setErrors] = useState<FieldError[]>([]);
+  const [saving, setSaving] = useState(false);
+  const fields = editorSchemas.places.fields.filter((field) => field.key !== "id");
+  const error = (key: string) => errors.find((item) => item.field === key)?.message;
+  const validate = (key: string, value: unknown) => {
+    const field = fields.find((item) => item.key === key);
+    const result = field ? validateEditorField(field, value) : undefined;
+    setErrors((current) => [...current.filter((item) => item.field !== key), ...(result ? [result] : [])]);
+  };
+  const save = async () => {
+    const nextErrors = fields.flatMap((field) => {
+      const result = validateEditorField(field, draft[field.key as keyof PlaceDraft]);
+      return result ? [result] : [];
+    });
+    setErrors(nextErrors);
+    if (nextErrors.length) return;
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/items/places${draft.id ? `/${draft.id}` : ""}`, { method: draft.id ? "PUT" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(draft) });
+      const result = await response.json();
+      if (!response.ok) { setErrors(result.errors ?? [{ field: "form", message: "Unable to save this place." }]); return; }
+      onSaved(result.item);
+    } catch { setErrors([{ field: "form", message: "Unable to save this place because of a network error." }]); }
+    finally { setSaving(false); }
+  };
+  const remove = async () => {
+    if (!draft.id || !window.confirm(`Delete ${draft.name || "this place"}?`)) return;
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/items/places/${draft.id}`, { method: "DELETE" });
+      const result = await response.json();
+      if (!response.ok) { setErrors(result.errors ?? [{ field: "form", message: result.dependency?.length ? "Remove this place from linked posts before deleting it." : "Unable to delete this place." }]); return; }
+      onDeleted();
+    } catch { setErrors([{ field: "form", message: "Unable to delete this place because of a network error." }]); }
+    finally { setSaving(false); }
+  };
+  const input = (field: typeof fields[number]) => <label className="field" key={field.key}><span>{field.label}</span>{field.description && <small className="field-description">{field.description}</small>}<input type="text" value={String(draft[field.key as keyof PlaceDraft] ?? "")} placeholder={field.placeholder} aria-invalid={Boolean(error(field.key))} onChange={(event) => { const value = event.target.value; setDraft((current) => ({ ...current, [field.key]: value })); if (error(field.key)) validate(field.key, value); }} onBlur={(event) => validate(field.key, event.target.value)} />{error(field.key) && <small className="field-error">{error(field.key)}</small>}</label>;
+  const name = fields.find((field) => field.key === "name");
+  const latitude = fields.find((field) => field.key === "lat");
+  const longitude = fields.find((field) => field.key === "lng");
+  if (typeof document === "undefined") return null;
+  return createPortal(<div className="modal-backdrop place-modal-backdrop" role="dialog" aria-modal="true" aria-label={draft.id ? "Edit place" : "Create place"} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><div className="modal place-modal" onMouseDown={(event) => event.stopPropagation()}><h2>{draft.id ? "Edit place" : "Create place"}</h2>{name && input(name)}<div className="field-row place-coordinate-row">{latitude && input(latitude)}{longitude && input(longitude)}</div>{error("form") && <p className="form-error">{error("form")}</p>}<div className="place-modal-actions">{draft.id && <button type="button" className="delete" disabled={saving} onClick={remove}>Delete</button>}<span /><button type="button" disabled={saving} onClick={onClose}>Cancel</button><button type="button" className="save" disabled={saving} onClick={save}>{saving ? "Saving…" : draft.id ? "Save changes" : "Create"}</button></div></div></div>, document.body);
+}
+
+function PlaceView(props: ViewProps) {
+  const placeId = typeof props.node.attrs.placeId === "string" ? props.node.attrs.placeId : undefined;
+  const [options, setOptions] = useState<ComboboxOption[]>([]);
+  const [modal, setModal] = useState<"create" | "edit" | null>(null);
+  const selected = options.find((option) => option.id === placeId);
+  const load = (query = "") => fetch(`/api/relations?type=Place&q=${encodeURIComponent(query)}`).then((response) => response.ok ? response.json() : []).then((items) => setOptions((current) => {
+    const next = (items as ComboboxOption[]);
+    return placeId && selected && !next.some((item) => item.id === placeId) ? [selected, ...next] : next;
+  })).catch(() => {});
+  useEffect(() => { load(); }, []);
+  useEffect(() => { if (!placeId || selected) return; fetch(`/api/relations?type=Place&ids=${encodeURIComponent(placeId)}`).then((response) => response.ok ? response.json() : []).then((items) => setOptions((current) => [...current, ...(items as ComboboxOption[]).filter((item) => !current.some((old) => old.id === item.id))])).catch(() => {}); }, [placeId, selected]);
+  const saved = (place: PlaceDraft) => { const option = { id: String(place.id), label: place.name, detail: `${place.lat}, ${place.lng}` }; setOptions((current) => [option, ...current.filter((item) => item.id !== option.id)]); props.updateAttributes({ placeId: option.id }); setModal(null); };
+  return <><NodeViewWrapper className={`place-block${placeId ? "" : " has-empty-place"}`} contentEditable={false}><div className="place-block-heading"><span className="place-block-label">Place</span><IconButton aria-label="Delete Place block" onClick={() => props.deleteNode()}><X size={17} /></IconButton></div><div className="place-block-controls"><SingleCombobox options={options} selectedId={placeId} placeholder="Search places" onQueryChange={load} onChange={(id) => props.updateAttributes({ placeId: id ?? null })} /><button type="button" className="media-library-button" onClick={() => setModal(placeId ? "edit" : "create")}>{placeId ? "Edit" : "Create new"}</button></div></NodeViewWrapper>{modal && <PlaceEditorModal place={modal === "edit" ? { id: placeId, collection: "places", name: selected?.label ?? "", lat: selected?.detail?.split(", ")[0] ?? "", lng: selected?.detail?.split(", ")[1] ?? "" } : undefined} onClose={() => setModal(null)} onSaved={saved} onDeleted={() => { props.updateAttributes({ placeId: null }); setModal(null); }} />}</>;
+}
+
 function block(name: string, content: string, component: ComponentType<ViewProps>, attrs: Record<string, unknown>) {
   return Node.create({ name, group: "block", content, isolating: true, defining: true, addAttributes: () => attrs, parseHTML: () => [{ tag: `div[data-type="${name}"]` }], renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes({ "data-type": name }, HTMLAttributes), 0], addNodeView: () => ReactNodeViewRenderer(component) });
 }
@@ -134,4 +204,5 @@ export const EmbedBlockNode = block("embed", "", EmbedView, { blockId: { default
 export const ComponentPreviewBlockNode = block("componentPreview", "", ComponentPreviewView, { blockId: { default: null }, componentName: { default: "" } });
 export const LayoutAreaNode = Node.create({ name: "layoutArea", content: "block+", defining: true, addAttributes: () => ({ blockId: { default: null } }), parseHTML: () => [{ tag: "div[data-type=layout-area]" }], renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes({ "data-type": "layout-area" }, HTMLAttributes), 0], addNodeView: () => ReactNodeViewRenderer(AreaView) });
 export const LayoutBlockNode = block("layout", "layoutArea+", LayoutView, { blockId: { default: null }, columns: { default: [1, 1] } });
-export const legacyBlockExtensions = [CodeBlockNode, QuoteBlockNode, NoticeBlockNode, CarouselBlockNode, EmbedBlockNode, ComponentPreviewBlockNode, LayoutAreaNode, LayoutBlockNode];
+export const PlaceBlockNode = Node.create({ name: "place", group: "block", atom: true, isolating: true, defining: true, addAttributes: () => ({ blockId: { default: null }, placeId: { default: null } }), parseHTML: () => [{ tag: 'div[data-type="place"]' }], renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes({ "data-type": "place" }, HTMLAttributes)], addNodeView: () => ReactNodeViewRenderer(PlaceView) });
+export const legacyBlockExtensions = [CodeBlockNode, QuoteBlockNode, NoticeBlockNode, CarouselBlockNode, EmbedBlockNode, ComponentPreviewBlockNode, LayoutAreaNode, LayoutBlockNode, PlaceBlockNode];

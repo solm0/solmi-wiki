@@ -43,7 +43,6 @@ export default function LocalMap({
   setPlaceLength: (placeLength: number | null) => void;
 }) {
   const places = usePlaceList(s => s.places);
-  const hasLoadedRoutes = useRef(false);
   const { resolvedTheme } = useTheme();
 
   const firstPlaceLongitude = toFiniteNumber(places?.[0]?.lng);
@@ -116,7 +115,8 @@ export default function LocalMap({
         },
         properties: {
           i: i+1,
-          id: place.id,
+          id: place.blockId,
+          placeId: place.placeId,
           name: place.name,
         }
       }];
@@ -212,8 +212,10 @@ export default function LocalMap({
 
 
   useEffect(() => {
-    if (hasLoadedRoutes.current || !places || placeData.length < 2) return;
-    hasLoadedRoutes.current = true;
+    if (!places || placeData.length < 2) {
+      setRouteData([]);
+      return;
+    }
     let isMounted = true;
 
     async function loadRoutes() {
@@ -233,7 +235,9 @@ export default function LocalMap({
           "DIST", dist
         );
 
-        if (dist > 500) {
+        if (dist === 0) {
+          result.push(drawCurvedLine(start, end));
+        } else if (dist > 500) {
           console.log('fly', dist)
           result.push(drawCurvedLine(start, end));
         } else if (dist < 2) {
@@ -262,7 +266,7 @@ export default function LocalMap({
   }), [routeData]);
 
   // 진행도
-  const placeIds = useMemo(() => places?.map(p => p.id) ?? [], [places]);
+  const placeIds = useMemo(() => places?.map(p => p.blockId) ?? [], [places]);
   const stablePlaceIds = useMemo(() => placeIds ?? [''], [placeIds]);
   const stableRouteData = useMemo(() => routeData, [routeData]);
   const { currentIndex, progressPoint, progressLine } = useRouteProgress(stablePlaceIds, stableRouteData);
@@ -396,16 +400,16 @@ export default function LocalMap({
         </Source>
       )}
 
-      {hoveredId && toFiniteNumber(places.find(p => p.id === hoveredId)?.lng) !== null && toFiniteNumber(places.find(p => p.id === hoveredId)?.lat) !== null && (
+      {hoveredId && toFiniteNumber(places.find(p => p.blockId === hoveredId)?.lng) !== null && toFiniteNumber(places.find(p => p.blockId === hoveredId)?.lat) !== null && (
         <Popup
-          longitude={toFiniteNumber(places.find(p => p.id === hoveredId)?.lng)!}
-          latitude={toFiniteNumber(places.find(p => p.id === hoveredId)?.lat)!}
+          longitude={toFiniteNumber(places.find(p => p.blockId === hoveredId)?.lng)!}
+          latitude={toFiniteNumber(places.find(p => p.blockId === hoveredId)?.lat)!}
           closeButton={false}
           closeOnClick={false}
           anchor="bottom"
           offset={20}
         >
-          <div className="text-[var(--tag-ink)]">클릭하여 이 노트에서 {places.find(p => p.id === hoveredId)?.name}이(가) 언급된 위치로 이동</div>
+          <div className="text-[var(--tag-ink)]">클릭하여 이 노트에서 {places.find(p => p.blockId === hoveredId)?.name}이(가) 언급된 위치로 이동</div>
         </Popup>
       )}
       <AttributionControl compact />

@@ -132,6 +132,7 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       width: "full",
       relation: "Place",
       multiple: true,
+      readOnly: true,
     },
     {
       key: "work",

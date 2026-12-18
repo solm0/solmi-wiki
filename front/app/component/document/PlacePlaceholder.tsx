@@ -1,4 +1,5 @@
 import { Place } from "@/app/lib/type"
+import { PlaceOccurrence } from "@/app/lib/zustand/usePlaceList";
 import { useClickedPlace } from "@/app/lib/zustand/useClickedPlace";
 import { useEffect, useRef, useState } from "react";
 import ToolTip from "../atoms/ToolTip";
@@ -10,10 +11,11 @@ export function PlaceIndexIcon({idx}:{idx:number}){
 }
 
 export default function PlacePlaceholder({
-  placeId, places,
+  blockId, placeId, places,
 }: {
+  blockId: string;
   placeId: string
-  places?: Place[];
+  places?: PlaceOccurrence[];
 }) {
   const [hovered, setHovered] = useState(false);
   
@@ -26,7 +28,7 @@ export default function PlacePlaceholder({
   const setToggle = useToggleStore(s => s.setToggle);
   
   useEffect(() => {
-    if (clickedId === placeId && buttonRef.current) {
+    if (clickedId === blockId && buttonRef.current) {
       buttonRef.current.scrollIntoView({
         behavior: 'smooth',
         block: 'nearest'
@@ -40,21 +42,22 @@ export default function PlacePlaceholder({
         };
       }, 800);
     }
-  }, [clickedId]);
+  }, [clickedId, blockId]);
 
   if (!places) return;
-  const index = places.findIndex(p => p.id === placeId);
+  const index = places.findIndex(p => p.blockId === blockId);
   const label = index !== -1 ? places[index].name : undefined;
 
   return (
     <>
       <button
-        id={`placeholder-${placeId}`}
+        id={`placeholder-${blockId}`}
+        data-place-id={placeId}
         ref={buttonRef}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         onClick={() => {
-          setClickedId(placeId);
+          setClickedId(blockId);
           if (!isToolBoxOpen) setToggle('toolBox', true);
           if (!isMapEnabled) setToggle('map', true);
         }}

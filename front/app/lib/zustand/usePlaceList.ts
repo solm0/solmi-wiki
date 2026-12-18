@@ -1,9 +1,11 @@
 import { create } from 'zustand'
 import { Place } from '@/app/lib/type'
 
+export type PlaceOccurrence = Place & { blockId: string; placeId: string };
+
 interface PlaceListStore {
-  places: Place[];
-  setPlaces: (list: Place[]) => void;
+  places: PlaceOccurrence[];
+  setPlaces: (list: PlaceOccurrence[]) => void;
   clearPlaces: () => void;
 }
 

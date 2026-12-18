@@ -6,3 +6,11 @@
   controls. Extract shared behavior and styling into reusable components instead
   of creating near-duplicate controls. Match the existing control's interaction,
   dimensions, spacing, focus behavior, and hover states.
+- Never change an input or control's border width between idle, hover, focus, or
+  validation states. Keep its dimensions fixed and use color, outline, or
+  box-shadow for state feedback so focus never causes layout shift.
+- For dashboard Content custom components, validate fields inside a modal before
+  it can save and show field errors there. For errors that cannot be resolved
+  within the component, validate on Post save; then mark both the relevant block
+  and the Content editor border as invalid. Do not show a block error before a
+  Post save has failed.

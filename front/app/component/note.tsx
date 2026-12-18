@@ -67,7 +67,7 @@ export default function Note({
   const setFromMapPage = useClickedPlace(s => s.setFromMapPage);
 
   if (fromMapPage) {
-    const placePlaceholder = document.getElementById(`placeholder-${fromMapPage}`);
+    const placePlaceholder = document.getElementById(`placeholder-${fromMapPage}`) ?? document.querySelector(`[data-place-id="${CSS.escape(fromMapPage)}"]`);
     if (!placePlaceholder) return;
 
     placePlaceholder.scrollIntoView({

@@ -1,12 +1,15 @@
 import { LayoutNode } from "@/app/lib/type";
+import type { PlaceOccurrence } from "@/app/lib/zustand/usePlaceList";
 import Content from "../content";
 
 export default function LayoutBlock({
   layout,
   muteMedia,
+  occurrences,
 }: {
   layout: LayoutNode;
   muteMedia: boolean;
+  occurrences?: PlaceOccurrence[];
 }) {
   let den = 0;
 
@@ -25,6 +28,7 @@ export default function LayoutBlock({
           <Content
             post={layout.children?.[idx].children}
             muteMedia={muteMedia}
+            occurrences={occurrences}
           />
         </div>
       ))}

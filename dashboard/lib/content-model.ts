@@ -378,8 +378,8 @@ export function convertLegacyDocument(input: unknown): ConvertedDocument {
     if (node.type === "component-block" && node.component === "place") {
       const placeId = childText(node.children?.[0]);
       content.push({
-        type: "legacyPlace",
-        attrs: { blockId: blockId(index), placeId, readOnly: true },
+        type: "place",
+        attrs: { blockId: blockId(index), placeId: placeId || null },
       });
       if (!placeId) {
         warnings.push({
