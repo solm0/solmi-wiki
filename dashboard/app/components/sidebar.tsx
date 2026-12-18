@@ -31,7 +31,7 @@ export function Sidebar({
     <>
       <aside className={`sidebar ${collapsed ? "collapsed" : ""}`}>
         <div className="side-actions">
-          {!collapsed && <button className="logout">Log out</button>}
+          {!collapsed && <strong className="sidebar-brand">min3rd</strong>}
           <button
             className="sidebar-toggle"
             onClick={() => setCollapsed((value) => !value)}

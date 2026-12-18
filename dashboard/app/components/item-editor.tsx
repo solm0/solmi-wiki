@@ -161,7 +161,6 @@ export function ItemEditor({
       <Sidebar active={collection} onNavigate={navigate} />
       <section className="admin-main editor-page">
         <header className="global-header">
-          <strong>min3rd</strong>
           <nav className="breadcrumb" aria-label="Breadcrumb">
             <Link
               href={`/${collection}`}
