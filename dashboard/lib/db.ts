@@ -1,8 +1,9 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 import { convertLegacyDocument, type ConvertedDocument } from "./content-model";
 import { editorSchemas, isCollectionReadOnly } from "./editor-schema";
+import { extractKeywords, extractPlainText } from "./keywords";
 
 export type LegacyPost = {
   id: string;
@@ -350,6 +351,29 @@ function validatePost(item: Item): FieldError[] {
   return errors;
 }
 
+async function syncPostKeywords(
+  client: PoolClient,
+  postId: string,
+  content: ConvertedDocument,
+) {
+  const keywordIds: string[] = [];
+  for (const name of extractKeywords(extractPlainText(content))) {
+    const result = await client.query<{ id: string }>(
+      `INSERT INTO "Keyword" ("id","name") VALUES ($1,$2)
+       ON CONFLICT ("name") DO UPDATE SET "name"=EXCLUDED."name"
+       RETURNING "id"`,
+      [randomUUID(), name],
+    );
+    keywordIds.push(result.rows[0].id);
+  }
+  await client.query('DELETE FROM "_Keyword_posts" WHERE "B"=$1', [postId]);
+  for (const keywordId of keywordIds)
+    await client.query(
+      'INSERT INTO "_Keyword_posts" ("A","B") VALUES ($1,$2) ON CONFLICT DO NOTHING',
+      [keywordId, postId],
+    );
+}
+
 async function writePost(item: Item, id?: string): Promise<WriteResult> {
   const errors = validatePost(item);
   if (errors.length) return { errors };
@@ -395,14 +419,7 @@ async function writePost(item: Item, id?: string): Promise<WriteResult> {
         JSON.stringify(content.warnings ?? []),
       ],
     );
-    if (item.keywordIds !== undefined) {
-      await client.query('DELETE FROM "_Keyword_posts" WHERE "B"=$1', [postId]);
-      for (const keywordId of item.keywordIds)
-        await client.query(
-          'INSERT INTO "_Keyword_posts" ("A","B") VALUES ($1,$2) ON CONFLICT DO NOTHING',
-          [keywordId, postId],
-        );
-    }
+    await syncPostKeywords(client, postId, content);
     await client.query('DELETE FROM "_Place_posts" WHERE "B"=$1', [postId]);
     for (const placeId of item.placeIds ?? [])
       await client.query(
