@@ -1,8 +1,10 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Pool } from 'pg';
 import { internalLinkTargets } from '../lib/internal-links';
+
+dotenv.config({ path: '.env.local', quiet: true });
 
 type PublicPostRow = {
   id: string;
@@ -16,8 +18,18 @@ type PublicPostRow = {
   muteMedia: boolean;
   order: number | null;
   externalLink: string | null;
+  parentPostId: string | null;
+  childOrder: number | null;
   tagId: string | null;
   tagName: string | null;
+};
+
+type PublicParentChildReference = { id: string; title: string; order?: number };
+type GraphEdgeType = 'internalLink' | 'parentChildLink';
+type PublicGraphEdge = {
+  source: string;
+  target: string;
+  types: GraphEdgeType[];
 };
 
 function formatPublicCoordinate(value: string) {
@@ -42,7 +54,7 @@ async function main() {
   try {
     const postsResult = await pool.query<PublicPostRow>(`
       SELECT p."id", p."title", p."publishedAt", COALESCE(dpc."content", p."content") AS "content",
-        dpc."contentVersion", p."thumbnail", p."work", p."disclaimerOn", p."muteMedia", p."order", p."externalLink",
+        dpc."contentVersion", p."thumbnail", p."work", p."disclaimerOn", p."muteMedia", p."order", p."externalLink", p."parentPostId", p."childOrder",
         t."id" AS "tagId", t."name" AS "tagName"
       FROM "Post" p
       LEFT JOIN "DashboardPostContent" dpc ON dpc."postId" = p."id"
@@ -106,6 +118,19 @@ async function main() {
     await writeFile(path.join(outputRoot, 'manifest.json'), JSON.stringify({ generatedAt: new Date().toISOString(), posts: index.length }));
 
     const postsById = new Map(postsResult.rows.map((post) => [post.id, post]));
+    const childrenByParent: Record<string, PublicParentChildReference[]> = {};
+    const parentByChild: Record<string, PublicParentChildReference[]> = {};
+    for (const child of postsResult.rows) {
+      if (!child.parentPostId) continue;
+      const parent = postsById.get(child.parentPostId);
+      if (!parent) continue;
+      (childrenByParent[parent.id] ??= []).push({ id: child.id, title: child.title, order: child.childOrder ?? undefined });
+      (parentByChild[child.id] ??= []).push({ id: parent.id, title: parent.title, order: parent.childOrder ?? undefined });
+    }
+    for (const children of Object.values(childrenByParent)) {
+      children.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    }
+
     const graphPosts = postsResult.rows.map((post) => ({
       id: post.id,
       title: post.title,
@@ -120,12 +145,28 @@ async function main() {
           order: target.order ?? undefined,
         })),
     }));
+    const graphEdges = new Map<string, PublicGraphEdge>();
+    const addGraphEdge = (source: string, target: string, type: GraphEdgeType) => {
+      if (source === target || !postsById.has(source) || !postsById.has(target)) return;
+      const key = [source, target].sort().join('\u0000');
+      const edge = graphEdges.get(key) ?? { source, target, types: [] };
+      if (!edge.types.includes(type)) edge.types.push(type);
+      graphEdges.set(key, edge);
+    };
+    for (const post of graphPosts) {
+      for (const target of post.internalLinks) addGraphEdge(post.id, target.id, 'internalLink');
+    }
+    for (const [source, children] of Object.entries(childrenByParent)) {
+      for (const child of children) addGraphEdge(source, child.id, 'parentChildLink');
+    }
     const graphOutputRoot = path.resolve(process.cwd(), '../front/public/data');
     await mkdir(graphOutputRoot, { recursive: true });
-    await writeFile(
-      path.join(graphOutputRoot, 'all_graph_posts.json'),
-      JSON.stringify(graphPosts),
-    );
+    await Promise.all([
+      writeFile(path.join(graphOutputRoot, 'graph-posts.json'), JSON.stringify(graphPosts)),
+      writeFile(path.join(graphOutputRoot, 'graph-edges.json'), JSON.stringify([...graphEdges.values()])),
+      writeFile(path.join(graphOutputRoot, 'parent-child-children.json'), JSON.stringify(childrenByParent)),
+      writeFile(path.join(graphOutputRoot, 'parent-child-parents.json'), JSON.stringify(parentByChild)),
+    ]);
     console.log(`Exported ${index.length} public posts as individual static documents.`);
   } finally {
     await pool.end();

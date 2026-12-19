@@ -32,7 +32,6 @@ export default async function CreatePage({
           thumbnail: "",
           externalLink: "",
           tagId: "",
-          categoryId: "",
           keywordIds: [],
           placeIds: [],
           work: false,

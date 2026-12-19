@@ -29,19 +29,6 @@ export const postFields: ListField[] = [
     kind: "relationship",
     relation: "Keyword",
   },
-  { key: "links", label: "Links", kind: "relationship", relation: "Post" },
-  {
-    key: "backlinks",
-    label: "Backlinks",
-    kind: "relationship",
-    relation: "Post",
-  },
-  {
-    key: "internalLinks",
-    label: "Internal Links",
-    kind: "relationship",
-    relation: "Post",
-  },
   { key: "work", label: "Work", kind: "boolean", sortable: true },
   {
     key: "disclaimerOn",

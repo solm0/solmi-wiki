@@ -22,8 +22,7 @@ be updated whenever the editor behaviour or data model changes.
 | `/{type}/create` | `Posts > Create` | Create a new item. |
 | `/{type}/{id}` | `Posts > {item title}` | Edit an existing item. |
 
-`type` is one of `posts`, `categories`, `tags`, `keywords`, or `places`.
-Category is a first-level sidebar collection and an optional Post relation.
+`type` is one of `posts`, `tags`, `keywords`, or `places`.
 
 ## Shared editor layout
 
@@ -69,7 +68,6 @@ Editable fields, in this order:
 4. `content` — TipTap document editor; see content section below.
 5. `thumbnail`, `externalLink` — optional URL/text fields.
 6. `tags` — optional one-to-one legacy Tag relation.
-7. `category` — optional one-to-one Category relation.
 8. `keywords`, `places`, `links`, `backlinks` — relationship selectors.
 9. `work`, `disclaimerOn`, `muteMedia` — Boolean controls.
 10. `order` — optional numeric field.
@@ -135,8 +133,6 @@ visually distinct and must not be silently removed on save.
 - Develop against `solmi_wiki_test`, never the original Keystone database.
 - New editor content is stored in `DashboardPostContent`; legacy
   `Post.content` remains untouched through migration validation.
-- `Category` replaces the discarded Folder design. A Post has one optional
-  `categoryId`; Category is not a sidebar document type.
 - Before production migration: retain a backup, run the full conversion audit,
   and review every migration warning.
 

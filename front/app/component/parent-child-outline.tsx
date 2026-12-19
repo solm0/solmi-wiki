@@ -1,6 +1,6 @@
 'use client'
 
-import { Post } from "../lib/type";
+import { PostLinkSummary } from "../lib/type";
 import { useSearchParams } from "next/navigation";
 import { useHoveredLink } from "@/app/lib/zustand/useHoveredLink";
 import Link from "next/link";
@@ -9,14 +9,14 @@ import { FlagTriangleRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { pretendard } from "../lib/localfont";
 
-export default function RingLinks({
+export default function ParentChildOutline({
   id,
-  links,
-  backlink,
+  children,
+  parent,
 }: {
   id: string;
-  links: Post[] | null;
-  backlink: Post;
+  children: PostLinkSummary[] | null;
+  parent: PostLinkSummary;
 }) {
   const searchParams = useSearchParams();
   const newParams = new URLSearchParams(searchParams.toString());
@@ -26,8 +26,8 @@ export default function RingLinks({
   const [isExpanded, setIsExpanded] = useState(false);
 
   const sortedLinks = useMemo(
-    () => links?.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
-    [links],
+    () => children?.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+    [children],
   );
   const shouldCollapse = isMobile && (sortedLinks?.length ?? 0) > 5;
   const visibleLinks = shouldCollapse && !isExpanded
@@ -57,23 +57,23 @@ export default function RingLinks({
       <div className="flex gap-2 md:gap-4 items-start">
         <FlagTriangleRight className="w-4 h-4 shrink-0" />
         <Link
-          href={`/${backlink.id}/?${newParams}`}
+          href={`/${parent.id}/?${newParams}`}
           target="_self"
           onMouseEnter={() => {
-            if (backlink.id === id) {
+            if (parent.id === id) {
               setHoveredId(null, null);
             } else {
-              setHoveredId(backlink.title || null, backlink.id || null, false);
+              setHoveredId(parent.title || null, parent.id || null, false);
             }
           }}
           onMouseLeave={() => setHoveredId(null, null)}
           onClick={() => setHoveredId(null, null)}
           className={`
             break-keep
-            ${backlink.id === id ? `text-green-600 pointer-events-none` : 'pointer-events-auto text-text-800 hover:text-text-700 transition-colors duration-300'}
+            ${parent.id === id ? `text-green-600 pointer-events-none` : 'pointer-events-auto text-text-800 hover:text-text-700 transition-colors duration-300'}
           `}
         >
-          {backlink.title}
+          {parent.title}
         </Link>
       </div>
 

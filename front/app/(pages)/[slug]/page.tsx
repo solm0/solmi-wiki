@@ -37,20 +37,6 @@ const GET_POST_BY_ID = gql`
         lng
         name
       }
-      links {
-        id
-        title
-        order
-      }
-      backlinks {
-        id
-        title
-        links {
-          id
-          title
-          order
-        }
-      }
     }
   }
 `;

@@ -3,8 +3,8 @@ import { Sidebar } from '@/app/components/sidebar';
 import { collections, listCollection, type Collection } from '@/lib/db';
 import { ListControls } from '@/app/components/list-controls';
 import { isCollectionReadOnly } from '@/lib/editor-schema';
-const labels: Record<Collection, string> = { posts: 'Posts', categories: 'Categories', tags: 'Tags', keywords: 'Keywords', places: 'Places' };
-const singularLabels: Record<Collection, string> = { posts: 'Post', categories: 'Category', tags: 'Tag', keywords: 'Keyword', places: 'Place' };
+const labels: Record<Collection, string> = { posts: 'Posts', tags: 'Tags', keywords: 'Keywords', places: 'Places' };
+const singularLabels: Record<Collection, string> = { posts: 'Post', tags: 'Tag', keywords: 'Keyword', places: 'Place' };
 export default async function CollectionPage({ params, searchParams }: { params: Promise<{ collection: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { collection: raw } = await params; const query = await searchParams;
   const collection = collections.find((item) => item === raw) as Collection | undefined;

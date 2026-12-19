@@ -16,7 +16,7 @@ The test database is a safety sandbox, not a response to database size.
 
 1. **Foundation:** dashboard shell, data-model documentation, legacy content
    reader, conversion diagnostics, and queryable data tables.
-2. **Core authoring:** categories, metadata, rich text, inline internal links,
+2. **Core authoring:** metadata, rich text, inline internal links,
    inline place references, and anchored footnotes.
 3. **Publishing:** generate per-document static data and pages, then run the
    existing Vercel prebuilt deployment from the local machine.

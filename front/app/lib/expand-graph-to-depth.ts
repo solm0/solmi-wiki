@@ -1,4 +1,4 @@
-import { Graph, GraphPost, PostLinkSummary } from "./type";
+import { Graph, GraphEdge, GraphPost } from "./type";
 
 export function addNodeIfNotExists(graph: Graph, node: { id: string; title: string; depth: number; }) {
   if (!graph.nodes.find((n) => n.id === node.id)) {
@@ -6,7 +6,7 @@ export function addNodeIfNotExists(graph: Graph, node: { id: string; title: stri
   }
 }
 
-export function addLinkIfNotExists(graph: Graph, link: { source: string; target: string }) {
+export function addLinkIfNotExists(graph: Graph, link: { source: string; target: string; types?: ('internalLink' | 'parentChildLink')[] }) {
   if (!graph.links.find((l) =>
     ((l.source === link.source) && (l.target === link.target))
     || ((l.source === link.target) && (l.target === link.source))
@@ -15,47 +15,22 @@ export function addLinkIfNotExists(graph: Graph, link: { source: string; target:
   }
 }
 
-function addOutgoingLinks(
-  post: GraphPost,
-  graph: Graph,
-  depth: number,
-) {
-  post.internalLinks?.forEach(l => {
-    if (!l.id || !l.title) return;
-    const node = { id: l.id, title: l.title, depth: depth + 1 };
-    addNodeIfNotExists(graph, node);
-    addLinkIfNotExists(graph, { source: post.id, target: l.id });
-  });
-}
-
-function addIncomingLinks(
-  post: GraphPost,
-  incoming: PostLinkSummary[],
-  graph: Graph,
-  depth: number,
-) {
-  incoming.forEach((source) => {
-    if (!source.id || !source.title) return;
-    addNodeIfNotExists(graph, { id: source.id, title: source.title, depth: depth + 1 });
-    addLinkIfNotExists(graph, { source: source.id, target: post.id });
-  });
-}
-
 export default async function expandGraphToDepth(
   rootPostId: string,
   postsById: Record<string, GraphPost>,
+  edges: GraphEdge[],
   depth: number,
   graph: Graph,
 ) {
   const visited = new Set<string>();
-  const incomingByTarget = new Map<string, PostLinkSummary[]>();
-  for (const source of Object.values(postsById)) {
-    for (const target of source.internalLinks ?? []) {
-      if (!target.id || !target.title) continue;
-      const incoming = incomingByTarget.get(target.id) ?? [];
-      incoming.push({ id: source.id, title: source.title });
-      incomingByTarget.set(target.id, incoming);
-    }
+  const edgesByPostId = new Map<string, GraphEdge[]>();
+  for (const edge of edges) {
+    const sourceEdges = edgesByPostId.get(edge.source) ?? [];
+    sourceEdges.push(edge);
+    edgesByPostId.set(edge.source, sourceEdges);
+    const targetEdges = edgesByPostId.get(edge.target) ?? [];
+    targetEdges.push(edge);
+    edgesByPostId.set(edge.target, targetEdges);
   }
 
   async function recurse(currentPostId: string, currentDepth: number) {
@@ -69,22 +44,22 @@ export default async function expandGraphToDepth(
 
     const currentNode = { id: currentPost.id, title: currentPost.title, depth: currentDepth };
     addNodeIfNotExists(graph, currentNode);
-    const incoming = incomingByTarget.get(currentPost.id) ?? [];
+    const connected = edgesByPostId.get(currentPost.id) ?? [];
 
     if (currentDepth < depth) {
-      addOutgoingLinks(currentPost, graph, currentDepth);
-      addIncomingLinks(currentPost, incoming, graph, currentDepth);
+      for (const edge of connected) {
+        const adjacentId = edge.source === currentPost.id ? edge.target : edge.source;
+        const adjacent = postsById[adjacentId];
+        if (!adjacent) continue;
+        addNodeIfNotExists(graph, { id: adjacent.id, title: adjacent.title, depth: currentDepth + 1 });
+        addLinkIfNotExists(graph, { source: edge.source, target: edge.target, types: edge.types });
+      }
     }
 
-    const nextPosts: PostLinkSummary[] = [
-      ...(currentPost.internalLinks || []),
-      ...incoming,
-    ];
-    // console.log('nextPosts', nextPosts)
-    
-    for (const childPost of nextPosts) {
-      if (!childPost || visited.has(childPost.id)) continue;
-      await recurse(childPost.id, currentDepth + 1);
+    for (const edge of connected) {
+      const adjacentId = edge.source === currentPost.id ? edge.target : edge.source;
+      if (visited.has(adjacentId)) continue;
+      await recurse(adjacentId, currentDepth + 1);
     }
   }
 

@@ -1,18 +1,18 @@
 'use client'
 
 import Link from "next/link";
-import { Post } from "../lib/type";
+import { PostLinkSummary } from "../lib/type";
 import { useSearchParams } from "next/navigation";
 import { useHoveredLink } from "@/app/lib/zustand/useHoveredLink";
 
-export default function SequenceNav({
+export default function ParentChildPager({
   isFirstChild,
   prev,
   next,
 }: {
   isFirstChild: boolean;
-  prev: Post | null;
-  next: Post | null;
+  prev: PostLinkSummary | null;
+  next: PostLinkSummary | null;
 }) {
   const searchParams = useSearchParams();
   const newParams = new URLSearchParams(searchParams.toString());

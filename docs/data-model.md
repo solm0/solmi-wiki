@@ -22,15 +22,6 @@ public site must never require a connection to the author's local database.
 
 Existing Keystone tables stay untouched while the dashboard is developed.
 
-## Planned entities
-
-| Entity | Fields | Rules |
-| --- | --- | --- |
-| `Category` | `id`, `name` | A post belongs to zero or one category. |
-| `Post` additions | `categoryId`, `contentVersion` | `categoryId` is nullable. `contentVersion` identifies the editor format. |
-
-Folders and drag-and-drop ordering are deliberately not part of the model.
-
 ## Content versions
 
 `contentVersion: 1` is the current Keystone Document JSON. `contentVersion: 2`

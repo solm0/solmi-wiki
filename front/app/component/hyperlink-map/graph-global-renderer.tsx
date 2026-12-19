@@ -1,7 +1,7 @@
 'use client'
 
 import dynamic from "next/dynamic";
-import { Graph, GraphPost } from "@/app/lib/type";
+import { Graph, GraphEdge, GraphPost } from "@/app/lib/type";
 import { useEffect, useState } from "react";
 import generateGlobalGraph from "@/app/lib/generate-global-graph";
 import { useSearchParams } from "next/navigation";
@@ -11,11 +11,17 @@ export default function GlobalGraphRenderer() {
   // set graph
   const [graph, setGraph] = useState<Graph>({ nodes: [], links: [] });
   const [posts, setPosts] = useState<GraphPost[]>([]);
+  const [edges, setEdges] = useState<GraphEdge[]>([]);
   useEffect(() => {
     async function loadGraphPosts() {
-      const res = await fetch('/data/all_graph_posts.json');
-      const graphPosts: GraphPost[] = await res.json();
+      const [postsResponse, edgesResponse] = await Promise.all([
+        fetch('/data/graph-posts.json'),
+        fetch('/data/graph-edges.json'),
+      ]);
+      if (!postsResponse.ok || !edgesResponse.ok) throw new Error('Unable to load graph data.');
+      const [graphPosts, graphEdges]: [GraphPost[], GraphEdge[]] = await Promise.all([postsResponse.json(), edgesResponse.json()]);
       setPosts(graphPosts);
+      setEdges(graphEdges);
     }
 
     loadGraphPosts().catch(console.error);
@@ -24,9 +30,9 @@ export default function GlobalGraphRenderer() {
   useEffect(() => {
     if (posts.length === 0) return;
     const nextGraph: Graph = { nodes: [], links: [] };
-    generateGlobalGraph(posts, nextGraph);
+    generateGlobalGraph(posts, edges, nextGraph);
     setGraph(nextGraph);
-  }, [posts]);
+  }, [posts, edges]);
 
   // filter
   const searchParams = useSearchParams();

@@ -18,8 +18,6 @@ export type Post = {
     day?: string;
   }
   order?: number;
-  links?: Post[];
-  backlinks?: Post[];
   internalLinks?: Post[];
   internalBacklinks?: Post[];
   places?: Place[];
@@ -40,6 +38,14 @@ export type GraphPost = {
   keywords?: Keyword[];
   internalLinks?: PostLinkSummary[];
 };
+
+export type GraphEdge = {
+  source: string;
+  target: string;
+  types: ('internalLink' | 'parentChildLink')[];
+};
+
+export type ParentChildIndex = Record<string, PostLinkSummary[]>;
 
 export type User = {
   id: string;
@@ -191,6 +197,7 @@ export type Node = {
 export type Link = {
   source: string | {id: string};
   target: string | {id: string};
+  types?: ('internalLink' | 'parentChildLink')[];
 }
 
 export type Graph = {

@@ -1,7 +1,7 @@
 'use client'
 
 import { ChevronLeft, Expand } from 'lucide-react';
-import { Graph, GraphPost } from '@/app/lib/type';
+import { Graph, GraphEdge, GraphPost } from '@/app/lib/type';
 import { useState, useEffect } from 'react';
 import GraphRenderer from './graph-renderer';
 import clsx from 'clsx';
@@ -49,21 +49,27 @@ export default function GraphController({
   const [depth, setDepth] = useState(1);
   const [graph, setGraph] = useState<Graph>({ nodes: [], links: [] });
   const [postsById, setPostsById] = useState<Record<string, GraphPost>>({});
+  const [edges, setEdges] = useState<GraphEdge[]>([]);
 
   const handleDepthChange = async (newDepth: number) => {
     if (!postId) return;
     const newGraph: Graph = { nodes: [], links: [] };
-    await expandGraphToDepth(postId, postsById, newDepth, newGraph);
+    await expandGraphToDepth(postId, postsById, edges, newDepth, newGraph);
     setGraph(newGraph);
     setDepth(newDepth);
   };
 
   useEffect(() => {
     async function loadGraphPosts() {
-      const res = await fetch('/data/all_graph_posts.json');
-      const posts: GraphPost[] = await res.json();
+      const [postsResponse, edgesResponse] = await Promise.all([
+        fetch('/data/graph-posts.json'),
+        fetch('/data/graph-edges.json'),
+      ]);
+      if (!postsResponse.ok || !edgesResponse.ok) throw new Error('Unable to load graph data.');
+      const [posts, graphEdges]: [GraphPost[], GraphEdge[]] = await Promise.all([postsResponse.json(), edgesResponse.json()]);
       const nextPostsById = Object.fromEntries(posts.map((graphPost) => [graphPost.id, graphPost]));
       setPostsById(nextPostsById);
+      setEdges(graphEdges);
     }
 
     loadGraphPosts().catch(console.error);
@@ -73,7 +79,7 @@ export default function GraphController({
     if (postId && Object.keys(postsById).length > 0) {
       handleDepthChange(depth);
     }
-  }, [postId, postsById]);
+  }, [postId, postsById, edges]);
 
   const handleOpenGraph = () => {
     sessionStorage.setItem('prevPath', pathname);

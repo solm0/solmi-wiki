@@ -1,5 +1,4 @@
-export type EditorCollection =
-  "posts" | "tags" | "keywords" | "places" | "categories";
+export type EditorCollection = "posts" | "tags" | "keywords" | "places";
 export type EditorFieldType =
   | "text"
   | "date"
@@ -9,6 +8,8 @@ export type EditorFieldType =
   | "segmented"
   | "document"
   | "relationship"
+  | "children"
+  | "parentPost"
   | "checkbox";
 export type EditorWidth = "full" | "half" | "fifth";
 export type EditorValueType = "number" | "date" | "url" | "cloudinaryPublicId";
@@ -28,7 +29,7 @@ export type EditorField = {
   min?: number;
   max?: number;
   row?: string;
-  relation?: "Post" | "Tag" | "Keyword" | "Place" | "Category";
+  relation?: "Post" | "Tag" | "Keyword" | "Place";
   multiple?: boolean;
   options?: { label: string; value: string }[];
   editOnly?: boolean;
@@ -50,14 +51,6 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       type: "text",
       width: "full",
       required: true,
-    },
-    {
-      key: "id",
-      label: "Item ID",
-      type: "copy",
-      width: "full",
-      editOnly: true,
-      readOnly: true,
     },
     {
       key: "publishedAt",
@@ -88,25 +81,6 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       relation: "Tag",
       multiple: false,
     },
-    {
-      key: "categoryId",
-      label: "Category",
-      type: "relationship",
-      width: "half",
-      row: "taxonomy",
-      relation: "Category",
-      multiple: false,
-      // required: true,
-    },
-    {
-      key: "keywordIds",
-      label: "Keywords",
-      type: "relationship",
-      width: "full",
-      relation: "Keyword",
-      multiple: true,
-      readOnly: true,
-    },
     { key: "content", label: "Content", type: "document", width: "full" },
     { 
       key: "thumbnail",
@@ -125,15 +99,6 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       width: "full",
       valueType: "url",
       placeholder: "https://",
-    },
-    {
-      key: "placeIds",
-      label: "Places",
-      type: "relationship",
-      width: "full",
-      relation: "Place",
-      multiple: true,
-      readOnly: true,
     },
     {
       key: "work",
@@ -158,11 +123,43 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       row: "flags",
     },
     {
-      key: "order",
-      label: "Order",
-      type: "number",
-      width: "fifth",
-      valueType: "number",
+      key: "parentPost",
+      label: "Parent post",
+      type: "parentPost",
+      width: "full",
+      readOnly: true,
+    },
+    {
+      key: "childIds",
+      label: "Children",
+      type: "children",
+      width: "full",
+    },
+    {
+      key: "id",
+      label: "Item ID",
+      type: "copy",
+      width: "full",
+      editOnly: true,
+      readOnly: true,
+    },
+    {
+      key: "keywordIds",
+      label: "Keywords",
+      type: "relationship",
+      width: "full",
+      relation: "Keyword",
+      multiple: true,
+      readOnly: true,
+    },
+    {
+      key: "placeIds",
+      label: "Places",
+      type: "relationship",
+      width: "full",
+      relation: "Place",
+      multiple: true,
+      readOnly: true,
     },
   ] },
   tags: { fields: [
@@ -220,17 +217,6 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       valueType: "number",
       min: -180,
       max: 180,
-    },
-  ] },
-  categories: { fields: [
-    { key: "name", label: "Name", type: "text", width: "full", required: true },
-    {
-      key: "id",
-      label: "Item ID",
-      type: "copy",
-      width: "full",
-      editOnly: true,
-      readOnly: true,
     },
   ] },
 };

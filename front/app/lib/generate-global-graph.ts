@@ -1,6 +1,6 @@
-import { Graph, GraphPost } from "./type";
+import { Graph, GraphEdge, GraphPost } from "./type";
 
-export function addLinkIfNotExists(graph: Graph, link: { source: string; target: string }) {
+export function addLinkIfNotExists(graph: Graph, link: { source: string; target: string; types?: ('internalLink' | 'parentChildLink')[] }) {
   if (!graph.links.find((l) =>
     ((l.source === link.source) && (l.target === link.target))
     || ((l.source === link.target) && (l.target === link.source))
@@ -10,23 +10,20 @@ export function addLinkIfNotExists(graph: Graph, link: { source: string; target:
 }
 
 export function processLinks(
-  post: GraphPost,
+  edge: GraphEdge,
   graph: Graph,
   validNodeIds: Set<string>,
 ) {
-  post.internalLinks?.forEach(l => {
-    if (!l.id) return;
-    if (!validNodeIds.has(l.id)) return;
-
-    const link = { source: post.id, target: l.id };
-    const node = graph.nodes.find((node) => node.id === post.id)
-    if (node?.val) node.val += 1;
-    addLinkIfNotExists(graph, link);
-  })
+  if (!validNodeIds.has(edge.source) || !validNodeIds.has(edge.target)) return;
+  const link = { source: edge.source, target: edge.target, types: edge.types };
+  const node = graph.nodes.find((node) => node.id === edge.source);
+  if (node?.val) node.val += 1;
+  addLinkIfNotExists(graph, link);
 }
 
 export default async function generateGlobalGraph(
   posts: GraphPost[],
+  edges: GraphEdge[],
   graph: Graph,
 ) {
   const validNodeIds = new Set(posts.map((post) => post.id));
@@ -37,6 +34,8 @@ export default async function generateGlobalGraph(
     const node = { id: post.id, title: post.title, val: 1};
     graph.nodes.push(node);
 
-    processLinks(post, graph, validNodeIds);
+  });
+  edges.forEach((edge) => {
+    processLinks(edge, graph, validNodeIds);
   })
 }

@@ -8,8 +8,7 @@ import {
 import { isCollectionReadOnly } from "@/lib/editor-schema";
 
 function collectionFrom(value: string): EditorCollection | null {
-  return collections.includes(value as (typeof collections)[number]) ||
-    value === "categories"
+  return collections.includes(value as (typeof collections)[number])
     ? (value as EditorCollection)
     : null;
 }

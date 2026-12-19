@@ -7,12 +7,13 @@ import Disclaimer from '@/app/component/disclaimer';
 import Footer from '@/app/component/footer';
 import Metadata from '@/app/component/metadata';
 import { maruburi, maruburi_bold } from '@/app/lib/localfont';
-import { useRef } from "react";
-import RingLinks from "./ring-links";
-import SequenceNav from "./sequence-nav";
+import { useEffect, useRef, useState } from "react";
+import ParentChildOutline from "./parent-child-outline";
+import ParentChildPager from "./parent-child-pager";
 import { useClickedPlace } from "../lib/zustand/useClickedPlace";
 import { useToggleStore } from "../lib/zustand/useToggleStore";
 import TagButton from "./atoms/tag-button";
+import { ParentChildIndex, PostLinkSummary } from "../lib/type";
 
 export default function Note({
   post,
@@ -20,12 +21,39 @@ export default function Note({
   post: Post;
 }) {
   const headRef = useRef<HTMLDivElement>(null);
+  const [relationshipIndex, setRelationshipIndex] = useState<{
+    childrenByParent: ParentChildIndex;
+    parentByChild: ParentChildIndex;
+  }>({ childrenByParent: {}, parentByChild: {} });
 
-  const RingLink = () => {
-    if (post.links && post.links?.length > 0) {   // 부모노트일 경우
-      return (<RingLinks id={post.id} links={post.links} backlink={post} />);
-    } else if (post.backlinks?.[0]) {             // 자식노트일 경우
-      return (<RingLinks id={post.id} links={post.backlinks?.[0].links ?? null} backlink={post.backlinks?.[0]} />)
+  useEffect(() => {
+    Promise.all([
+      fetch('/data/parent-child-children.json'),
+      fetch('/data/parent-child-parents.json'),
+    ])
+      .then(async ([outgoingResponse, incomingResponse]) => {
+        if (!outgoingResponse.ok || !incomingResponse.ok) return;
+        const [childrenByParent, parentByChild]: [ParentChildIndex, ParentChildIndex] = await Promise.all([
+          outgoingResponse.json(),
+          incomingResponse.json(),
+        ]);
+        setRelationshipIndex({ childrenByParent, parentByChild });
+      })
+      .catch(() => {});
+  }, []);
+
+  const children: PostLinkSummary[] = relationshipIndex.childrenByParent[post.id] ?? [];
+  const parentEntries: PostLinkSummary[] = relationshipIndex.parentByChild[post.id] ?? [];
+  const parent = parentEntries[0] ?? null;
+  const parentLinks: PostLinkSummary[] = parent
+    ? relationshipIndex.childrenByParent[parent.id] ?? []
+    : [];
+
+  const ParentChildLinks = () => {
+    if (children.length > 0) {   // 부모노트일 경우
+      return (<ParentChildOutline id={post.id} children={children} parent={post} />);
+    } else if (parent) {             // 자식노트일 경우
+      return (<ParentChildOutline id={post.id} children={parentLinks} parent={parent} />)
     } else return;
   }
 
@@ -34,27 +62,27 @@ export default function Note({
     let next = null;
     let isFirstChild = false;
 
-    if (post.links && post.links?.length > 0) {
+    if (children.length > 0) {
 
       // 부모 노트일 경우
-      const sorted = [...post.links].sort(
+      const sorted = [...children].sort(
         (a, b) => (a.order ?? 0) - (b.order ?? 0)
       );
       next = sorted[0];
 
-    } else if (post.backlinks?.[0]) {
+    } else if (parent) {
 
       // 부모 노트가 아니며 부모가 있을 경우
-      const links = (post.backlinks[0].links ?? [])
+      const siblingLinks = [...parentLinks]
         .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-      const currentIndex = links.findIndex(p => p.id === post.id);
+      const currentIndex = siblingLinks.findIndex(p => p.id === post.id);
 
-      prev = links[currentIndex-1] ?? null;
-      next = links[currentIndex+1] ?? null;
+      prev = siblingLinks[currentIndex-1] ?? null;
+      next = siblingLinks[currentIndex+1] ?? null;
 
       // 첫 번째 자식 노트일 경우
       if (prev === null) {
-        prev = post.backlinks?.[0];
+        prev = parent;
         isFirstChild = true;
       }
     }
@@ -103,7 +131,7 @@ export default function Note({
           flex flex-col gap-2 max-w-[47em]
         `}
       >
-        <RingLink />
+        <ParentChildLinks />
         <Metadata post={post} />
         {post.disclaimerOn && <Disclaimer />}
       </div>
@@ -121,9 +149,9 @@ export default function Note({
         }
       </div>
 
-      {(post.backlinks?.length || (post.links?.length ?? 0) > 0) &&
+      {(parentEntries.length || children.length > 0) &&
         <div className={`max-w-[47em]`}>
-          <SequenceNav isFirstChild={isFirstChild} prev={prev} next={next} />
+          <ParentChildPager isFirstChild={isFirstChild} prev={prev} next={next} />
         </div>
       }
 

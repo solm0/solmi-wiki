@@ -3,14 +3,13 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-type Kind = "Post" | "Tag" | "Keyword" | "Place" | "Category";
+type Kind = "Post" | "Tag" | "Keyword" | "Place";
 type Option = { id: string; label: string };
 const paths: Record<Kind, string> = {
   Post: "posts",
   Tag: "tags",
   Keyword: "keywords",
   Place: "places",
-  Category: "categories",
 };
 export function RelationshipSelector({
   label,
@@ -91,7 +90,7 @@ export function RelationshipSelector({
       <div className="chips">
         {selected.map((option) => (
           <span className="chip" key={option.id}>
-            {!readOnly && (type === "Tag" || type === "Keyword" || type === "Category") ? (
+            {!readOnly && (type === "Tag" || type === "Keyword") ? (
               <Link
                 href={`/${paths[type]}/${option.id}`}
                 onClick={(event) => {

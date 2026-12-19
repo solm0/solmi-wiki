@@ -53,13 +53,12 @@ export async function databaseHealth() {
 
 export const collections = [
   "posts",
-  "categories",
   "tags",
   "keywords",
   "places",
 ] as const;
 export type Collection = (typeof collections)[number];
-export type EditorCollection = Collection | "categories";
+export type EditorCollection = Collection;
 export type CollectionRow = {
   id: string;
   primary: string;
@@ -88,13 +87,14 @@ export type Item = {
   thumbnail?: string;
   externalLink?: string;
   tagId?: string;
-  categoryId?: string;
   keywordIds?: string[];
   placeIds?: string[];
   work?: boolean;
   disclaimerOn?: boolean;
   muteMedia?: boolean;
   order?: string;
+  childIds?: string[];
+  parentPost?: Option | null;
   lat?: string;
   lng?: string;
   warnings?: string[];
@@ -182,15 +182,12 @@ export async function listCollection(
   }
   if (
     collection === "tags" ||
-    collection === "keywords" ||
-    collection === "categories"
+    collection === "keywords"
   ) {
     const table =
       collection === "tags"
         ? "Tag"
-        : collection === "keywords"
-          ? "Keyword"
-          : "Category";
+        : "Keyword";
     const result = await getPool().query<{ id: string; name: string }>(
       `SELECT "id", "name" FROM "${table}" WHERE "name" ILIKE $1 ORDER BY "name" LIMIT 500`,
       [query],
@@ -244,7 +241,7 @@ function errorMessage(error: unknown) {
 }
 
 export async function searchOptions(
-  type: "Post" | "Tag" | "Keyword" | "Place" | "Category",
+  type: "Post" | "Tag" | "Keyword" | "Place",
   q = "",
 ): Promise<Option[]> {
   const column = type === "Post" ? "title" : "name";
@@ -275,6 +272,13 @@ export async function getItem(
       'SELECT "A" AS "id" FROM "_Place_posts" WHERE "B"=$1',
       [id],
     );
+    const children = await pool.query<{ id: string; title: string }>(
+      'SELECT "id", "title" FROM "Post" WHERE "parentPostId"=$1 ORDER BY "childOrder" NULLS LAST, "id"',
+      [id],
+    );
+    const parent = row.parentPostId
+      ? await pool.query<Option>('SELECT "id", "title" AS "label" FROM "Post" WHERE "id"=$1', [row.parentPostId])
+      : null;
     const legacyContent = convertLegacyDocument(row.content);
     const dashboardContent = row.dashboardContent as ConvertedDocument | null;
     const content =
@@ -291,13 +295,14 @@ export async function getItem(
       thumbnail: row.thumbnail ?? "",
       externalLink: row.externalLink ?? "",
       tagId: row.tags ?? "",
-      categoryId: row.categoryId ?? "",
       keywordIds: keywords.rows.map((x) => x.id),
       placeIds: places.rows.map((x) => x.id),
       work: !!row.work,
       disclaimerOn: !!row.disclaimerOn,
       muteMedia: !!row.muteMedia,
       order: row.order?.toString() ?? "",
+      childIds: children.rows.map((child) => child.id),
+      parentPost: parent?.rows[0] ?? null,
       warnings: (row.dashboardWarnings ?? []).map(
         (warning: { message?: string }) => warning.message ?? String(warning),
       ),
@@ -308,9 +313,7 @@ export async function getItem(
       ? "Tag"
       : collection === "keywords"
         ? "Keyword"
-        : collection === "categories"
-          ? "Category"
-          : "Place";
+        : "Place";
   const result = await pool.query<any>(
     `SELECT * FROM "${table}" WHERE "id"=$1`,
     [id],
@@ -431,6 +434,40 @@ async function validateInternalLinks(
   return errors;
 }
 
+async function validateChildren(client: PoolClient, postId: string, childIds: string[]): Promise<FieldError[]> {
+  const uniqueIds = [...new Set(childIds)];
+  if (uniqueIds.includes(postId)) return [{ field: "childIds", message: "A post cannot be its own child." }];
+  if (!uniqueIds.length) return [];
+  const existing = await client.query<{ id: string }>('SELECT "id" FROM "Post" WHERE "id" = ANY($1::text[])', [uniqueIds]);
+  if (existing.rows.length !== uniqueIds.length)
+    return [{ field: "childIds", message: "One or more selected child posts no longer exist." }];
+  const ancestors = await client.query<{ id: string }>(
+    `WITH RECURSIVE chain AS (
+      SELECT "id", "parentPostId" FROM "Post" WHERE "id"=$1
+      UNION ALL
+      SELECT parent."id", parent."parentPostId"
+      FROM "Post" parent JOIN chain ON parent."id"=chain."parentPostId"
+    ) SELECT "id" FROM chain`,
+    [postId],
+  );
+  if (ancestors.rows.some((row) => uniqueIds.includes(row.id)))
+    return [{ field: "childIds", message: "A parent post cannot be placed below one of its descendants." }];
+  return [];
+}
+
+async function syncPostChildren(client: PoolClient, postId: string, childIds: string[]) {
+  const uniqueIds = [...new Set(childIds)];
+  await client.query(
+    'UPDATE "Post" SET "parentPostId"=NULL, "childOrder"=NULL WHERE "parentPostId"=$1 AND NOT ("id" = ANY($2::text[]))',
+    [postId, uniqueIds],
+  );
+  for (const [childOrder, childId] of uniqueIds.entries())
+    await client.query(
+      'UPDATE "Post" SET "parentPostId"=$1, "childOrder"=$2 WHERE "id"=$3',
+      [postId, childOrder, childId],
+    );
+}
+
 async function syncPostKeywords(
   client: PoolClient,
   postId: string,
@@ -469,7 +506,6 @@ async function writePost(item: Item, id?: string): Promise<WriteResult> {
       item.thumbnail?.trim() || "",
       item.externalLink?.trim() || "",
       item.tagId || null,
-      item.categoryId || null,
       !!item.work,
       !!item.disclaimerOn,
       !!item.muteMedia,
@@ -477,15 +513,20 @@ async function writePost(item: Item, id?: string): Promise<WriteResult> {
     ];
     if (id)
       await client.query(
-        `UPDATE "Post" SET "title"=$1,"publishedAt"=$2,"status"=$3,"thumbnail"=$4,"externalLink"=$5,"tags"=$6,"categoryId"=$7,"work"=$8,"disclaimerOn"=$9,"muteMedia"=$10,"order"=$11 WHERE "id"=$12`,
+        `UPDATE "Post" SET "title"=$1,"publishedAt"=$2,"status"=$3,"thumbnail"=$4,"externalLink"=$5,"tags"=$6,"work"=$7,"disclaimerOn"=$8,"muteMedia"=$9,"order"=$10 WHERE "id"=$11`,
         [...values, id],
       );
     else
       await client.query(
-        `INSERT INTO "Post" ("id","title","publishedAt","status","thumbnail","externalLink","tags","categoryId","work","disclaimerOn","muteMedia","order","content") VALUES ($12,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$13::jsonb)`,
+        `INSERT INTO "Post" ("id","title","publishedAt","status","thumbnail","externalLink","tags","work","disclaimerOn","muteMedia","order","content") VALUES ($11,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$12::jsonb)`,
         [...values, postId, JSON.stringify([])],
       );
     const content = item.content ?? emptyDocument();
+    const childErrors = await validateChildren(client, postId, item.childIds ?? []);
+    if (childErrors.length) {
+      await client.query("ROLLBACK");
+      return { errors: childErrors };
+    }
     const internalLinkErrors = await validateInternalLinks(client, postId, content);
     if (internalLinkErrors.length) {
       await client.query("ROLLBACK");
@@ -515,6 +556,7 @@ async function writePost(item: Item, id?: string): Promise<WriteResult> {
       ],
     );
     await syncPostKeywords(client, postId, content);
+    await syncPostChildren(client, postId, item.childIds ?? []);
     await client.query('DELETE FROM "_Place_posts" WHERE "B"=$1', [postId]);
     for (const placeId of [...new Set(placeIdsInContent(content))])
       await client.query(
@@ -560,9 +602,7 @@ export async function saveItem(
       ? "Tag"
       : collection === "keywords"
         ? "Keyword"
-        : collection === "categories"
-          ? "Category"
-          : "Place";
+        : "Place";
   const itemId = id ?? randomUUID();
   try {
     if (collection === "places") {
@@ -623,14 +663,6 @@ export async function deleteItem(
       if (rows.rows.length)
         return { dependency: rows.rows.map((x) => x.label) };
     }
-    if (collection === "categories") {
-      const rows = await pool.query<Option>(
-        'SELECT "id", "title" AS "label" FROM "Post" WHERE "categoryId"=$1 LIMIT 10',
-        [id],
-      );
-      if (rows.rows.length)
-        return { dependency: rows.rows.map((x) => x.label) };
-    }
     const table =
       collection === "posts"
         ? "Post"
@@ -638,9 +670,7 @@ export async function deleteItem(
           ? "Tag"
           : collection === "keywords"
             ? "Keyword"
-            : collection === "categories"
-              ? "Category"
-              : "Place";
+            : "Place";
     await pool.query(`DELETE FROM "${table}" WHERE "id"=$1`, [id]);
     return {};
   } catch (error) {

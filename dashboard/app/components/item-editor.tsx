@@ -8,6 +8,7 @@ import { ContentEditor } from "./content-editor";
 import { RelationshipSelector } from "./relationship-selector";
 import { CloudinaryThumbnailPicker } from "./cloudinary-thumbnail-picker";
 import { Sidebar } from "./sidebar";
+import { PostChildrenSortable } from "./post-children-sortable";
 import {
   editorSchemas,
   isCollectionReadOnly,
@@ -25,7 +26,8 @@ type Item = Record<string, unknown> & {
   keywordIds?: string[];
   placeIds?: string[];
   tagId?: string;
-  categoryId?: string;
+  childIds?: string[];
+  parentPost?: { id: string; label: string } | null;
 };
 type FieldError = ContentFieldError;
 const labels: Record<Collection, string> = {
@@ -33,7 +35,6 @@ const labels: Record<Collection, string> = {
   tags: "Tags",
   keywords: "Keywords",
   places: "Places",
-  categories: "Categories",
 };
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 
@@ -385,8 +386,7 @@ function SchemaFields({
   resetToken: number;
 }) {
   const fields = editorSchemas[draft.collection].fields
-    .filter((field) => !field.editOnly || !create)
-    .sort((a, b) => Number(Boolean(a.readOnly)) - Number(Boolean(b.readOnly)));
+    .filter((field) => !field.editOnly || !create);
   const groups = fields.reduce<{ fields: EditorField[]; row?: string }[]>(
     (rows, field) => {
       const previous = rows.at(-1);
@@ -424,8 +424,8 @@ function SchemaFields({
               />
             ))}
           </div>
-        ) : group.fields[0].width === "fifth" ? (
-          <div className="field-row order-row" key={`${group.row}-${index}`}>
+        ) : group.fields[0].width !== "full" ? (
+          <div className={`field-row ${group.fields[0].width}-row`} key={`${group.row}-${index}`}>
             <SchemaField
               field={group.fields[0]}
               draft={draft}
@@ -507,6 +507,18 @@ function SchemaField({
         />
       </div>
     );
+  if (field.type === "children")
+    return <PostChildrenSortable
+      ids={(draft.childIds as string[] | undefined) ?? []}
+      postId={typeof draft.id === "string" ? draft.id : undefined}
+      onChange={(ids) => set(field.key, ids)}
+      onNavigate={onNavigate}
+      error={error}
+    />;
+  if (field.type === "parentPost") {
+    const parent = draft.parentPost as { id: string; label: string } | null | undefined;
+    return <div className="field parent-post-field"><span>{field.label}</span>{parent ? <button type="button" className="parent-post-button" title={parent.label} onClick={() => onNavigate(`/posts/${parent.id}`)}><span>{parent.label}</span></button> : <p className="relationship-empty">This post has no parent post.</p>}</div>;
+  }
   if (field.type === "relationship" && field.relation) {
     const raw = draft[field.key];
     const ids = Array.isArray(raw) ? raw.map(String) : raw ? [String(raw)] : [];
