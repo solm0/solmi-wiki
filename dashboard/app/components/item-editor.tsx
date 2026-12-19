@@ -15,6 +15,7 @@ import {
   type EditorField,
 } from "@/lib/editor-schema";
 import { validateEditorField } from "@/lib/editor-validation";
+import type { ContentFieldError } from "@/lib/content-errors";
 
 type Collection = EditorCollection;
 type Item = Record<string, unknown> & {
@@ -26,7 +27,7 @@ type Item = Record<string, unknown> & {
   tagId?: string;
   categoryId?: string;
 };
-type FieldError = { field: string; message: string };
+type FieldError = ContentFieldError;
 const labels: Record<Collection, string> = {
   posts: "Posts",
   tags: "Tags",
@@ -89,6 +90,7 @@ export function ItemEditor({
   };
   const fieldError = (key: string) =>
     errors.find((error) => error.field === key)?.message;
+  const fieldErrors = (key: string) => errors.filter((error) => error.field === key);
   const setFieldError = (field: string, message?: string) =>
     setErrors((current) => [
       ...current.filter((error) => error.field !== field),
@@ -184,6 +186,7 @@ export function ItemEditor({
             collectionReadOnly={collectionReadOnly}
             set={set}
             error={fieldError}
+            errorsForField={fieldErrors}
             setFieldError={setFieldError}
             onBlur={validateFieldOnBlur}
             onNavigate={navigate}
@@ -364,6 +367,7 @@ function SchemaFields({
   collectionReadOnly,
   set,
   error,
+  errorsForField,
   setFieldError,
   onBlur,
   onNavigate,
@@ -374,6 +378,7 @@ function SchemaFields({
   collectionReadOnly: boolean;
   set: (key: string, value: unknown) => void;
   error: (key: string) => string | undefined;
+  errorsForField: (key: string) => FieldError[];
   setFieldError: (field: string, message?: string) => void;
   onBlur: (key: string, value: unknown) => void;
   onNavigate: (href: string) => void;
@@ -409,6 +414,7 @@ function SchemaFields({
                 draft={draft}
                 set={set}
                 error={error(field.key)}
+                contentErrors={errorsForField(field.key)}
                 setFieldError={setFieldError}
                 onBlur={onBlur}
                 onNavigate={onNavigate}
@@ -425,6 +431,7 @@ function SchemaFields({
               draft={draft}
               set={set}
               error={error(group.fields[0].key)}
+              contentErrors={errorsForField(group.fields[0].key)}
               setFieldError={setFieldError}
               onBlur={onBlur}
               onNavigate={onNavigate}
@@ -439,6 +446,7 @@ function SchemaFields({
             draft={draft}
             set={set}
             error={error(group.fields[0].key)}
+            contentErrors={errorsForField(group.fields[0].key)}
             setFieldError={setFieldError}
             onBlur={onBlur}
             onNavigate={onNavigate}
@@ -456,6 +464,7 @@ function SchemaField({
   draft,
   set,
   error,
+  contentErrors = [],
   setFieldError,
   onBlur,
   onNavigate,
@@ -466,6 +475,7 @@ function SchemaField({
   draft: Item;
   set: (key: string, value: unknown) => void;
   error?: string;
+  contentErrors?: FieldError[];
   setFieldError: (field: string, message?: string) => void;
   onBlur: (key: string, value: unknown) => void;
   onNavigate: (href: string) => void;
@@ -493,9 +503,8 @@ function SchemaField({
           onValidationChange={(message) => setFieldError(field.key, message)}
           postId={typeof draft.id === "string" ? draft.id : undefined}
           readOnly={readOnly}
-          validationError={error}
+          validationErrors={contentErrors}
         />
-        {error && <small className="field-error" id={`${field.key}-error`}>{error}</small>}
       </div>
     );
   if (field.type === "relationship" && field.relation) {

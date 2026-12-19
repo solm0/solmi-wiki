@@ -6,6 +6,7 @@ import { editorSchemas, isCollectionReadOnly } from "./editor-schema";
 import { isValidUrl, validateEditorItem } from "./editor-validation";
 import { extractKeywords, extractPlainText } from "./keywords";
 import { internalLinkTargets, linkableBlocks } from "./internal-links";
+import { blockErrorTargets, markErrorTargets, type ContentFieldError } from "./content-errors";
 
 export type LegacyPost = {
   id: string;
@@ -98,7 +99,7 @@ export type Item = {
   lng?: string;
   warnings?: string[];
 };
-export type FieldError = { field: string; message: string; code?: string };
+export type FieldError = ContentFieldError;
 export type WriteResult = {
   item?: Item;
   errors?: FieldError[];
@@ -326,25 +327,36 @@ export async function getItem(
     : null;
 }
 
-function hasInvalidDocumentLink(value: unknown): boolean {
-  if (Array.isArray(value)) return value.some(hasInvalidDocumentLink);
-  if (!value || typeof value !== "object") return false;
+function invalidDocumentLinkErrors(value: unknown): FieldError[] {
+  return markErrorTargets(value, "link", (attrs) => !isValidUrl(String(attrs.href ?? "")))
+    .map((target) => ({ field: "content", message: "Enter a valid URL.", target }));
+}
+
+function footnoteReferenceIds(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(footnoteReferenceIds);
+  if (!value || typeof value !== "object") return [];
   const node = value as { marks?: unknown; content?: unknown };
-  if (
-    Array.isArray(node.marks) &&
-    node.marks.some(
-      (mark: any) => mark?.type === "link" && !isValidUrl(String(mark.attrs?.href ?? "")),
-    )
-  )
-    return true;
-  return hasInvalidDocumentLink(node.content);
+  const own = Array.isArray(node.marks)
+    ? node.marks.flatMap((mark: any) => mark?.type === "footnoteReference" && typeof mark.attrs?.footnoteId === "string" ? [mark.attrs.footnoteId] : [])
+    : [];
+  return [...own, ...footnoteReferenceIds(node.content)];
+}
+
+function validateFootnotes(content: ConvertedDocument): FieldError[] {
+  const footnotes = Array.isArray(content.footnotes) ? content.footnotes : [];
+  const ids = new Set<string>();
+  for (const footnote of footnotes) {
+    if (!footnote?.id || ids.has(footnote.id)) return [{ field: "content", message: "Each footnote must have a unique ID.", target: { kind: "content" } }];
+    ids.add(footnote.id);
+    if (!footnote.text?.trim() && !footnote.url?.trim()) return [{ field: "content", message: "Each footnote needs text or a link.", target: { kind: "content" } }];
+    if (footnote.url?.trim() && !isValidUrl(footnote.url.trim())) return [{ field: "content", message: "Enter a valid URL for every footnote.", target: { kind: "content" } }];
+  }
+  return markErrorTargets(content, "footnoteReference", (attrs) => !ids.has(String(attrs.footnoteId ?? "")))
+    .map((target) => ({ field: "content", message: "This footnote reference no longer exists.", target }));
 }
 
 function validatePost(item: Item): FieldError[] {
-  const errors = validateEditorItem("posts", item);
-  if (hasInvalidDocumentLink(item.content))
-    errors.push({ field: "content", message: "Enter a valid URL." });
-  return errors;
+  return [...validateEditorItem("posts", item), ...invalidDocumentLinkErrors(item.content)];
 }
 
 function placeIdsInContent(value: unknown): string[] {
@@ -370,17 +382,19 @@ async function validatePlaces(
   content: ConvertedDocument,
 ): Promise<FieldError[]> {
   const ids = placeIdsInContent(content);
-  if (hasUnselectedPlace(content) || ids.some((id) => !id))
-    return [{ field: "content", message: "Select a place for every Place block." }];
+  const unselected = blockErrorTargets(content, (node) => node.type === "place" && (typeof node.attrs?.placeId !== "string" || !node.attrs.placeId.trim()));
+  if (unselected.length)
+    return unselected.map((target) => ({ field: "content", message: "Select a place for this Place block.", target }));
   const uniqueIds = [...new Set(ids)];
   if (!uniqueIds.length) return [];
   const result = await client.query<{ id: string }>(
     'SELECT "id" FROM "Place" WHERE "id" = ANY($1::text[])',
     [uniqueIds],
   );
-  return result.rows.length === uniqueIds.length
-    ? []
-    : [{ field: "content", message: "One or more selected places no longer exist." }];
+  if (result.rows.length === uniqueIds.length) return [];
+  const existing = new Set(result.rows.map((row) => row.id));
+  return blockErrorTargets(content, (node) => node.type === "place" && typeof node.attrs?.placeId === "string" && !existing.has(node.attrs.placeId))
+    .map((target) => ({ field: "content", message: "This selected place no longer exists.", target }));
 }
 
 async function validateInternalLinks(
@@ -389,9 +403,12 @@ async function validateInternalLinks(
   content: ConvertedDocument,
 ): Promise<FieldError[]> {
   const errors: FieldError[] = [];
-  for (const target of internalLinkTargets(content)) {
+  const targets = internalLinkTargets(content);
+  const locations = markErrorTargets(content, "internalLink");
+  for (const [index, target] of targets.entries()) {
+    const location = locations[index];
     if (!target.targetPostId && !target.targetBlockId) {
-      errors.push({ field: "content", message: "Select a post or block for every internal link." });
+      errors.push({ field: "content", message: "Select a post or block for this internal link.", target: location });
       continue;
     }
     const targetPostId = target.targetPostId ?? postId;
@@ -403,13 +420,13 @@ async function validateInternalLinks(
       );
       const row = result.rows[0];
       if (!row) {
-        errors.push({ field: "content", message: "The selected post no longer exists." });
+        errors.push({ field: "content", message: "The selected post no longer exists.", target: location });
         continue;
       }
       targetContent = (row.dashboardContent as ConvertedDocument | null) ?? convertLegacyDocument(row.content);
     }
     if (target.targetBlockId && !linkableBlocks(targetContent).some((block) => block.id === target.targetBlockId))
-      errors.push({ field: "content", message: "The selected block no longer exists." });
+      errors.push({ field: "content", message: "The selected block no longer exists.", target: location });
   }
   return errors;
 }
@@ -473,6 +490,11 @@ async function writePost(item: Item, id?: string): Promise<WriteResult> {
     if (internalLinkErrors.length) {
       await client.query("ROLLBACK");
       return { errors: internalLinkErrors };
+    }
+    const footnoteErrors = validateFootnotes(content);
+    if (footnoteErrors.length) {
+      await client.query("ROLLBACK");
+      return { errors: footnoteErrors };
     }
     const placeErrors = await validatePlaces(client, content);
     if (placeErrors.length) {

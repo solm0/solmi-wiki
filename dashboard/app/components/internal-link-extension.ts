@@ -20,6 +20,20 @@ export const InternalLink = Mark.create({
   },
 });
 
+export const FootnoteReference = Mark.create({
+  name: "footnoteReference",
+  inclusive: false,
+  addAttributes() {
+    return {
+      footnoteId: { default: null, parseHTML: (element) => element.getAttribute("data-footnote-id") },
+    };
+  },
+  parseHTML() { return [{ tag: "span[data-footnote-reference]" }]; },
+  renderHTML({ HTMLAttributes }) {
+    return ["span", { ...HTMLAttributes, "data-footnote-reference": "true", class: "footnote-reference-mark" }, 0];
+  },
+});
+
 export const blockIds = Extension.create({
   name: "blockIds",
   addGlobalAttributes() {

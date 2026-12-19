@@ -11,20 +11,24 @@ import StarterKit from "@tiptap/starter-kit";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { AlignCenter, AlignLeft, AlignRight, Bold, ChevronDown, Code2, Ellipsis, Expand, FileSymlink, GripHorizontal, Heading, Italic, Link as LinkIcon, Link2Off, List, ListOrdered, Minimize2, Quote, Strikethrough, Subscript as SubscriptIcon, Superscript as SuperscriptIcon, Underline as UnderlineIcon } from "lucide-react";
+import { Asterisk, AlignCenter, AlignLeft, AlignRight, Bold, ChevronDown, Code2, Ellipsis, Expand, FileSymlink, GripHorizontal, Heading, Italic, Link as LinkIcon, Link2Off, List, ListOrdered, Minimize2, Quote, Strikethrough, Subscript as SubscriptIcon, Superscript as SuperscriptIcon, Underline as UnderlineIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { isValidUrl } from "@/lib/editor-validation";
 import { linkableBlocks, type LinkableBlock } from "@/lib/internal-links";
 import { legacyBlockExtensions } from "./legacy-block-nodes";
-import { blockIds, InternalLink } from "./internal-link-extension";
+import { blockIds, FootnoteReference, InternalLink } from "./internal-link-extension";
 import { PostCombobox } from "./post-combobox";
-import { SingleCombobox } from "./single-combobox";
+import { SingleCombobox, type EnhancedComboboxOption } from "./single-combobox";
+import { ContentModal } from "./content-modal";
+import type { ContentFieldError, ContentErrorTarget } from "@/lib/content-errors";
 
 type DocumentValue = {
   content?: unknown[];
   footnotes?: unknown[];
   warnings?: unknown[];
 };
+
+type Footnote = { id: string; text: string; url?: string; position: number; legacyUnreferenced?: boolean; anchorBlockId?: string };
 
 type LinkPopover = {
   href: string;
@@ -37,6 +41,11 @@ type InternalLinkPopover = {
   sourceBlockId?: string;
   targetPostId?: string;
   targetBlockId?: string;
+  existing: boolean;
+};
+type FootnotePopover = {
+  position: { left: number; top: number };
+  footnoteId?: string;
   existing: boolean;
 };
 
@@ -111,6 +120,7 @@ const editableMarks = new Set([
   "code",
   "link",
   "internalLink",
+  "footnoteReference",
   "subscript",
   "superscript",
 ]);
@@ -123,7 +133,38 @@ const toolbarIcons: Record<string, ReactNode> = {
   "align left": <AlignLeft />, "align center": <AlignCenter />, "align right": <AlignRight />,
   heading: <Heading />,
   "internal link": <FileSymlink />,
+  footnote: <Asterisk />,
 };
+
+function footnoteReferenceCounts(value: unknown, counts = new Map<string, number>()) {
+  if (Array.isArray(value)) value.forEach((item) => footnoteReferenceCounts(item, counts));
+  else if (value && typeof value === "object") {
+    const node = value as { marks?: unknown; content?: unknown };
+    if (Array.isArray(node.marks)) for (const mark of node.marks as any[])
+      if (mark?.type === "footnoteReference" && typeof mark.attrs?.footnoteId === "string")
+        counts.set(mark.attrs.footnoteId, (counts.get(mark.attrs.footnoteId) ?? 0) + 1);
+    footnoteReferenceCounts(node.content, counts);
+  }
+  return counts;
+}
+
+function FootnoteModal({ onClose, onCreate }: { onClose: () => void; onCreate: (footnote: Footnote) => void }) {
+  const [text, setText] = useState("");
+  const [url, setUrl] = useState("");
+  const [errors, setErrors] = useState<{ text?: string; url?: string }>({});
+  const create = () => {
+    const nextText = text.trim();
+    const nextUrl = url.trim();
+    const nextErrors = {
+      text: !nextText && !nextUrl ? "Enter footnote text or a link." : undefined,
+      url: nextUrl && !isValidUrl(nextUrl) ? "Enter a valid URL." : undefined,
+    };
+    setErrors(nextErrors);
+    if (nextErrors.text || nextErrors.url) return;
+    onCreate({ id: crypto.randomUUID(), text: nextText, ...(nextUrl ? { url: nextUrl } : {}), position: 0, legacyUnreferenced: false });
+  };
+  return <ContentModal label="Create footnote" className="footnote-modal" onClose={onClose}><h2>Create footnote</h2><label className="field"><span>Text</span><input autoFocus value={text} onChange={(event) => setText(event.target.value)} aria-invalid={Boolean(errors.text)} />{errors.text && <small className="field-error">{errors.text}</small>}</label><label className="field"><span>Link</span><input type="url" placeholder="https://" value={url} onChange={(event) => setUrl(event.target.value)} aria-invalid={Boolean(errors.url)} />{errors.url && <small className="field-error">{errors.url}</small>}</label><div className="place-modal-actions"><span /><button type="button" onClick={onClose}>Cancel</button><button type="button" className="save" onClick={create}>Create and link</button></div></ContentModal>;
+}
 
 function editableDocument(value: DocumentValue) {
   const clean = (node: any): any | null => {
@@ -192,14 +233,14 @@ export function ContentEditor({
   onValidationChange,
   postId,
   readOnly = false,
-  validationError,
+  validationErrors = [],
 }: {
   value: object;
   onChange: (value: object) => void;
   onValidationChange?: (message?: string) => void;
   postId?: string;
   readOnly?: boolean;
-  validationError?: string;
+  validationErrors?: ContentFieldError[];
 }) {
   const original = useRef(value as DocumentValue);
   const seeded = useRef(false);
@@ -208,6 +249,10 @@ export function ContentEditor({
   const [, setSelectionVersion] = useState(0);
   const [linkPopover, setLinkPopover] = useState<LinkPopover | null>(null);
   const [internalLinkPopover, setInternalLinkPopover] = useState<InternalLinkPopover | null>(null);
+  const [footnotePopover, setFootnotePopover] = useState<FootnotePopover | null>(null);
+  const [showFootnoteModal, setShowFootnoteModal] = useState(false);
+  const [footnotes, setFootnotes] = useState<Footnote[]>(() => Array.isArray((value as DocumentValue).footnotes) ? (value as DocumentValue).footnotes as Footnote[] : []);
+  const footnotesRef = useRef(footnotes);
   const [showAllBlocks, setShowAllBlocks] = useState(false);
   const [remoteBlocks, setRemoteBlocks] = useState<LinkableBlock[]>([]);
   const [toolbarMenu, setToolbarMenu] = useState<"heading" | "list" | "align" | "more" | null>(null);
@@ -218,6 +263,7 @@ export function ContentEditor({
   const [hasInvalidLink, setHasInvalidLink] = useState(() =>
     hasInvalidDocumentLink(value),
   );
+  const [activeValidationError, setActiveValidationError] = useState(0);
   const editor = useEditor({
     immediatelyRender: false,
     extensions: [
@@ -233,6 +279,7 @@ export function ContentEditor({
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       Link.configure({ openOnClick: false }),
       InternalLink,
+      FootnoteReference,
       blockIds,
       Placeholder.configure({ placeholder: "Start writing…" }),
       temporaryLinkSelection,
@@ -258,7 +305,7 @@ export function ContentEditor({
         type: "doc",
         attrs: { contentVersion: 2 },
         content: [...(json.content ?? []), ...legacy],
-        footnotes: original.current.footnotes ?? [],
+        footnotes: footnotesRef.current,
         warnings: original.current.warnings ?? [],
       });
       const { $from, from } = editor.state.selection;
@@ -319,6 +366,16 @@ export function ContentEditor({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [internalLinkPopover]);
   useEffect(() => {
+    if (!footnotePopover || showFootnoteModal) return;
+    const close = (event: PointerEvent) => {
+      if (!(event.target as HTMLElement).closest(".footnote-popover, .footnote-button")) closeFootnotePopover();
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  // closeFootnotePopover reads the active editor selection when dismissal occurs.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [footnotePopover, showFootnoteModal]);
+  useEffect(() => {
     const closeMenus = (event: PointerEvent) => {
       if (!(event.target as HTMLElement).closest(".toolbar-menu")) {
         setToolbarMenu(null);
@@ -328,8 +385,38 @@ export function ContentEditor({
     document.addEventListener("pointerdown", closeMenus);
     return () => document.removeEventListener("pointerdown", closeMenus);
   }, []);
+  useEffect(() => {
+    setActiveValidationError((current) => Math.min(current, Math.max(validationErrors.length - 1, 0)));
+  }, [validationErrors.length]);
+  useEffect(() => {
+    if (!editor) return;
+    const target = validationErrors[activeValidationError]?.target;
+    if (!target || target.kind === "content") return;
+    let position: number | undefined;
+    let occurrence = 0;
+    editor.state.doc.descendants((node, currentPosition) => {
+      if (position !== undefined) return false;
+      if (target.kind === "block" && node.attrs.blockId === target.blockId) { position = currentPosition; return false; }
+      if (target.kind === "mark" && node.isText) {
+        const $position = editor.state.doc.resolve(currentPosition);
+        const blockId = Array.from({ length: $position.depth }, (_, index) => $position.node($position.depth - index).attrs.blockId).find((id) => typeof id === "string");
+        for (const mark of node.marks) {
+          if (mark.type.name !== target.mark || (target.blockId && blockId !== target.blockId)) continue;
+          if (!Object.entries(target.attrs).every(([key, value]) => mark.attrs[key] === value)) continue;
+          if (occurrence++ !== target.occurrence) continue;
+          position = currentPosition;
+          return false;
+        }
+      }
+      return;
+    });
+    if (position === undefined) return;
+    const element = editor.view.nodeDOM(position) ?? editor.view.domAtPos(position).node.parentElement;
+    const highlighted = element instanceof HTMLElement ? element : element?.parentElement;
+    highlighted?.classList.add("content-error-target");
+    return () => highlighted?.classList.remove("content-error-target");
+  }, [activeValidationError, editor, validationErrors]);
   if (!editor) return null;
-
   const openLinkPopover = () => {
     const { from, to } = editor.state.selection;
     if (from === to && !editor.isActive("link")) return;
@@ -408,6 +495,51 @@ export function ContentEditor({
     clearTemporaryLinkSelection();
     setInternalLinkPopover(null);
   };
+  const updateFootnotes = (next: Footnote[]) => {
+    footnotesRef.current = next;
+    setFootnotes(next);
+  };
+  const publishFootnotes = (next: Footnote[]) => {
+    updateFootnotes(next);
+    const json = editor.getJSON() as { content?: unknown[] };
+    onChange({ type: "doc", attrs: { contentVersion: 2 }, content: [...(json.content ?? []), ...legacy], footnotes: next, warnings: original.current.warnings ?? [] });
+  };
+  const openFootnotePopover = () => {
+    const { from, to } = editor.state.selection;
+    if (from === to && !editor.isActive("footnoteReference")) return;
+    const coords = editor.view.coordsAtPos(to);
+    const attrs = editor.getAttributes("footnoteReference") as { footnoteId?: string };
+    editor.view.dispatch(editor.state.tr.setMeta(temporaryLinkSelectionKey, { from, to }));
+    setFootnotePopover({
+      position: { left: Math.min(Math.max(12, coords.left), window.innerWidth - 336), top: Math.min(coords.bottom + 8, window.innerHeight - 300) },
+      footnoteId: attrs.footnoteId || undefined,
+      existing: editor.isActive("footnoteReference"),
+    });
+  };
+  const closeFootnotePopover = () => {
+    if (!footnotePopover) return;
+    if (footnotePopover.footnoteId) editor.chain().focus().extendMarkRange("footnoteReference").setMark("footnoteReference", { footnoteId: footnotePopover.footnoteId }).run();
+    else if (footnotePopover.existing) editor.chain().focus().extendMarkRange("footnoteReference").unsetMark("footnoteReference").run();
+    clearTemporaryLinkSelection();
+    setFootnotePopover(null);
+  };
+  const removeFootnoteReference = () => {
+    editor.chain().focus().extendMarkRange("footnoteReference").unsetMark("footnoteReference").run();
+    clearTemporaryLinkSelection();
+    setFootnotePopover(null);
+  };
+  const createFootnote = (footnote: Footnote) => {
+    const next = [...footnotesRef.current, { ...footnote, position: footnotesRef.current.reduce((max, item) => Math.max(max, item.position), -1) + 1 }];
+    publishFootnotes(next);
+    setShowFootnoteModal(false);
+    setFootnotePopover((current) => current ? { ...current, footnoteId: footnote.id } : current);
+    editor.chain().focus().setMark("footnoteReference", { footnoteId: footnote.id }).run();
+  };
+  const deleteFootnote = (id: string) => {
+    const next = footnotesRef.current.filter((footnote) => footnote.id !== id);
+    publishFootnotes(next);
+    setFootnotePopover((current) => current?.footnoteId === id ? { ...current, footnoteId: undefined } : current);
+  };
   const insertBlock = (type: "codeBlock" | "quote" | "notice" | "carousel" | "embed" | "componentPreview" | "place" | "layout") => {
     const content = type === "codeBlock" ? { type, attrs: { blockId: crypto.randomUUID() } }
       : type === "quote" ? { type, attrs: { blockId: crypto.randomUUID(), attribution: "" }, content: [{ type: "paragraph" }] }
@@ -435,7 +567,7 @@ export function ContentEditor({
   const button = (label: string, action: () => void, active = false) => (
     <button
       type="button"
-      className={active ? "active" : ""}
+      className={`${active ? "active " : ""}${label === "footnote" ? "footnote-button" : ""}`}
       data-tooltip={label}
       aria-label={label}
       onMouseDown={(event) => {
@@ -468,6 +600,58 @@ export function ContentEditor({
   const legacy = (original.current.content ?? []).filter((node: any) =>
     ["legacyNode", "unsupportedLegacyNode"].includes(node.type),
   );
+  const focusValidationTarget = (target?: ContentErrorTarget) => {
+    if (!target || target.kind === "content") {
+      editor.commands.focus("start");
+      return;
+    }
+    let from: number | undefined;
+    let to: number | undefined;
+    let nodePosition: number | undefined;
+    let matchingOccurrence = 0;
+    editor.state.doc.descendants((node, position) => {
+      if (from !== undefined) return false;
+      if (target.kind === "block" && node.attrs.blockId === target.blockId) {
+        nodePosition = position;
+        from = position + (node.isAtom ? 0 : 1);
+        to = from;
+        return false;
+      }
+      if (target.kind === "mark" && node.isText) {
+        const blockId = (() => {
+          const $position = editor.state.doc.resolve(position);
+          for (let depth = $position.depth; depth > 0; depth -= 1) {
+            const id = $position.node(depth).attrs.blockId;
+            if (typeof id === "string") return id;
+          }
+          return undefined;
+        })();
+        for (const mark of node.marks) {
+          if (mark.type.name !== target.mark || (target.blockId && blockId !== target.blockId)) continue;
+          const attributesMatch = Object.entries(target.attrs).every(([key, value]) => mark.attrs[key] === value);
+          if (!attributesMatch) continue;
+          if (matchingOccurrence++ !== target.occurrence) continue;
+          from = position;
+          to = position + node.nodeSize;
+          return false;
+        }
+      }
+      return;
+    });
+    if (from === undefined) return;
+    if (nodePosition !== undefined && editor.state.doc.nodeAt(nodePosition)?.isAtom) editor.commands.setNodeSelection(nodePosition);
+    else editor.commands.setTextSelection({ from, to: to ?? from });
+    editor.commands.focus();
+    editor.commands.scrollIntoView();
+    window.setTimeout(() => {
+      const element: Node | null = nodePosition === undefined
+        ? editor.view.domAtPos(from!).node
+        : editor.view.nodeDOM(nodePosition) as Node | null;
+      const targetElement = element instanceof HTMLElement ? element : element?.parentElement;
+      targetElement?.classList.add("content-error-target");
+      window.setTimeout(() => targetElement?.classList.remove("content-error-target"), 1800);
+    });
+  };
   const style = editor.isActive("heading", { level: 2 })
     ? "h2"
     : editor.isActive("heading", { level: 3 })
@@ -481,11 +665,28 @@ export function ContentEditor({
   const blockOptions = internalLinkPopover?.targetBlockId && !availableBlocks.some((block) => block.id === internalLinkPopover.targetBlockId)
     ? [allAvailableBlocks.find((block) => block.id === internalLinkPopover.targetBlockId), ...availableBlocks].filter((block): block is LinkableBlock => Boolean(block))
     : availableBlocks;
+  const footnoteCounts = footnoteReferenceCounts(editor.getJSON());
+  const footnoteOptions: EnhancedComboboxOption[] = [...footnotes]
+    .sort((left, right) => {
+      const leftConnected = Boolean(footnoteCounts.get(left.id));
+      const rightConnected = Boolean(footnoteCounts.get(right.id));
+      return Number(leftConnected) - Number(rightConnected) || left.position - right.position;
+    })
+    .map((footnote) => {
+      const connected = Boolean(footnoteCounts.get(footnote.id));
+      return {
+        id: footnote.id,
+        label: footnote.text || footnote.url || "Untitled footnote",
+        detail: footnote.url,
+        connected,
+        ...(connected ? {} : { action: { ariaLabel: "Delete unlinked footnote", onAction: () => deleteFootnote(footnote.id) } }),
+      };
+    });
 
   return (
     <>
       {expanded && <div className="content-expand-backdrop" onClick={() => setExpanded(false)} />}
-    <div className={`content-editor${hasInvalidLink || validationError ? " has-invalid-link" : ""}${validationError ? " has-place-error" : ""}${linkPopover ? " link-popover-open" : ""}${expanded ? " is-expanded" : ""}`} style={contentHeight && !expanded ? { height: contentHeight } : undefined}>
+    <div className={`content-editor${hasInvalidLink || validationErrors.length ? " has-invalid-link" : ""}${validationErrors.length ? " has-place-error" : ""}${linkPopover ? " link-popover-open" : ""}${expanded ? " is-expanded" : ""}`} style={contentHeight && !expanded ? { height: contentHeight } : undefined}>
       {!readOnly && <div className="editor-tools" aria-label="Content editor toolbar"><div className="toolbar-group toolbar-primary">
         <div className="toolbar-menu"><button type="button" data-tooltip="heading" aria-label="heading" className={toolbarMenu === "heading" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); toggleToolbarMenu("heading", event.currentTarget); }}><Heading /><ChevronDown className="toolbar-chevron" /></button>{toolbarMenu === "heading" && <div className="toolbar-dropdown" style={toolbarMenuPosition ?? undefined}>{menuItem("Paragraph", () => editor.chain().focus().setParagraph().run())}{menuItem("Heading 2", () => editor.chain().focus().toggleHeading({ level: 2 }).run())}{menuItem("Heading 3", () => editor.chain().focus().toggleHeading({ level: 3 }).run())}{menuItem("Heading 4", () => editor.chain().focus().toggleHeading({ level: 4 }).run())}</div>}</div>
         {button(
@@ -519,6 +720,7 @@ export function ContentEditor({
           editor.isActive("link"),
         )}
         <button type="button" className={`internal-link-button${editor.isActive("internalLink") ? " active" : ""}`} data-tooltip="internal link" aria-label="internal link" onMouseDown={(event) => { event.preventDefault(); openInternalLinkPopover(); }}><FileSymlink /></button>
+        {button("footnote", openFootnotePopover, editor.isActive("footnoteReference"))}
         <div className="toolbar-menu"><button type="button" data-tooltip="list" aria-label="list" className={editor.isActive("bulletList") || editor.isActive("orderedList") || toolbarMenu === "list" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); toggleToolbarMenu("list", event.currentTarget); }}><List /><ChevronDown className="toolbar-chevron" /></button>{toolbarMenu === "list" && <div className="toolbar-dropdown" style={toolbarMenuPosition ?? undefined}>{menuItem("Bullet list", () => editor.chain().focus().toggleBulletList().run())}{menuItem("Ordered list", () => editor.chain().focus().toggleOrderedList().run())}</div>}</div>
         {button(
           "subscript",
@@ -553,9 +755,13 @@ export function ContentEditor({
             insertBlock(first);
           }}
           onClick={(event) => {
-            const link = (event.target as HTMLElement).closest("a");
-            if (!link) return;
-            requestAnimationFrame(link.hasAttribute("data-internal-link") ? openInternalLinkPopover : openLinkPopover);
+            const target = event.target as HTMLElement;
+            if (target.closest("[data-footnote-reference]")) requestAnimationFrame(openFootnotePopover);
+            else {
+              const link = target.closest("a");
+              if (!link) return;
+              requestAnimationFrame(link.hasAttribute("data-internal-link") ? openInternalLinkPopover : openLinkPopover);
+            }
           }}
         />
       </div>
@@ -613,12 +819,24 @@ export function ContentEditor({
           {internalLinkPopover.existing && <button type="button" className="unlink-button internal-unlink-button" aria-label="Remove internal link" onClick={removeInternalLink}><Link2Off size={17} aria-hidden="true" /></button>}
         </div>
       )}
+      {footnotePopover && (
+        <div className="internal-link-popover footnote-popover" role="dialog" aria-label="Edit footnote reference" style={{ left: footnotePopover.position.left, top: footnotePopover.position.top }}>
+          <section className="internal-link-field">
+            <span>Footnote</span>
+            <SingleCombobox options={footnoteOptions} selectedId={footnotePopover.footnoteId} placeholder="Search footnotes" onChange={(footnoteId) => setFootnotePopover({ ...footnotePopover, footnoteId })} />
+          </section>
+          <button type="button" className="media-library-button footnote-create-button" onClick={() => setShowFootnoteModal(true)}>Create new</button>
+          {footnotePopover.existing && <button type="button" className="unlink-button internal-unlink-button" aria-label="Remove footnote reference" onClick={removeFootnoteReference}><Link2Off size={17} aria-hidden="true" /></button>}
+        </div>
+      )}
       {legacy.length > 0 && (
         <aside className="legacy-content">
           {legacy.length} legacy block{legacy.length === 1 ? " is" : "s are"} preserved as read-only.
         </aside>
       )}
     </div>
+    {validationErrors.length > 0 && <div className="content-error-navigator" role="status"><button type="button" onClick={() => focusValidationTarget(validationErrors[activeValidationError]?.target)}>{validationErrors[activeValidationError]?.message}</button>{validationErrors.length > 1 && <div><span>Issue {activeValidationError + 1} of {validationErrors.length}</span><button type="button" aria-label="Previous content issue" onClick={() => setActiveValidationError((current) => (current - 1 + validationErrors.length) % validationErrors.length)}>Previous</button><button type="button" aria-label="Next content issue" onClick={() => setActiveValidationError((current) => (current + 1) % validationErrors.length)}>Next</button></div>}</div>}
+    {showFootnoteModal && <FootnoteModal onClose={() => setShowFootnoteModal(false)} onCreate={createFootnote} />}
     </>
   );
 }

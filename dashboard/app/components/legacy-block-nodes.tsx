@@ -10,12 +10,12 @@ import {
 } from "@tiptap/react";
 import type { ComponentType, ReactNode } from "react";
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { SingleCombobox, type ComboboxOption } from "./single-combobox";
 import { IconButton } from "./icon-button";
 import { editorSchemas } from "@/lib/editor-schema";
 import { validateEditorField, type FieldError } from "@/lib/editor-validation";
+import { ContentModal } from "./content-modal";
 
 type MediaItem = {
   id: string;
@@ -173,8 +173,7 @@ function PlaceEditorModal({ place, onClose, onSaved, onDeleted }: { place?: Plac
   const name = fields.find((field) => field.key === "name");
   const latitude = fields.find((field) => field.key === "lat");
   const longitude = fields.find((field) => field.key === "lng");
-  if (typeof document === "undefined") return null;
-  return createPortal(<div className="modal-backdrop place-modal-backdrop" role="dialog" aria-modal="true" aria-label={draft.id ? "Edit place" : "Create place"} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><div className="modal place-modal" onMouseDown={(event) => event.stopPropagation()}><h2>{draft.id ? "Edit place" : "Create place"}</h2>{name && input(name)}<div className="field-row place-coordinate-row">{latitude && input(latitude)}{longitude && input(longitude)}</div>{error("form") && <p className="form-error">{error("form")}</p>}<div className="place-modal-actions">{draft.id && <button type="button" className="delete" disabled={saving} onClick={remove}>Delete</button>}<span /><button type="button" disabled={saving} onClick={onClose}>Cancel</button><button type="button" className="save" disabled={saving} onClick={save}>{saving ? "Saving…" : draft.id ? "Save changes" : "Create"}</button></div></div></div>, document.body);
+  return <ContentModal label={draft.id ? "Edit place" : "Create place"} className="place-modal" onClose={onClose}><h2>{draft.id ? "Edit place" : "Create place"}</h2>{name && input(name)}<div className="field-row place-coordinate-row">{latitude && input(latitude)}{longitude && input(longitude)}</div>{error("form") && <p className="form-error">{error("form")}</p>}<div className="place-modal-actions">{draft.id && <button type="button" className="delete" disabled={saving} onClick={remove}>Delete</button>}<span /><button type="button" disabled={saving} onClick={onClose}>Cancel</button><button type="button" className="save" disabled={saving} onClick={save}>{saving ? "Saving…" : draft.id ? "Save changes" : "Create"}</button></div></ContentModal>;
 }
 
 function PlaceView(props: ViewProps) {
