@@ -26,7 +26,7 @@ export function ContentModal({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className={`w-full max-w-[32rem] rounded-xl bg-white p-[1.4rem] shadow-[0_16px_50px_#17242c4d] [&>h2]:mt-0 ${className}`} onMouseDown={(event) => event.stopPropagation()}>
+      <div className={`w-full max-w-[32rem] rounded-xl bg-white px-[1.4rem] pb-[1.4rem] pt-[1.4rem] shadow-[0_16px_50px_#17242c4d] [&>h2]:mt-0 ${className}`} onMouseDown={(event) => event.stopPropagation()}>
         {children}
       </div>
     </div>,

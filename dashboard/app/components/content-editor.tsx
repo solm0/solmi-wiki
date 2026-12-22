@@ -18,7 +18,7 @@ import { linkableBlocks, type LinkableBlock } from "@/lib/internal-links";
 import { legacyBlockExtensions } from "./legacy-block-nodes";
 import { blockIds, FootnoteReference, InternalLink } from "./internal-link-extension";
 import { PostCombobox } from "./post-combobox";
-import { SingleCombobox, type EnhancedComboboxOption } from "./single-combobox";
+import { ComboboxDropdown, SingleCombobox, type EnhancedComboboxOption } from "./single-combobox";
 import { ContentModal } from "./content-modal";
 import type { ContentFieldError, ContentErrorTarget } from "@/lib/content-errors";
 
@@ -253,6 +253,7 @@ export function ContentEditor({
   const seeded = useRef(false);
   const readyForUserChanges = useRef(false);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const contentScrollRef = useRef<HTMLDivElement>(null);
   const [, setSelectionVersion] = useState(0);
   const [linkPopover, setLinkPopover] = useState<LinkPopover | null>(null);
   const [internalLinkPopover, setInternalLinkPopover] = useState<InternalLinkPopover | null>(null);
@@ -268,6 +269,7 @@ export function ContentEditor({
   const [slashPopover, setSlashPopover] = useState<SlashPopover | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [contentHeight, setContentHeight] = useState<number>();
+  const [scrollVersion, setScrollVersion] = useState(0);
   const [hasInvalidLink, setHasInvalidLink] = useState(() =>
     hasInvalidDocumentLink(value),
   );
@@ -336,6 +338,13 @@ export function ContentEditor({
     });
     return () => cancelAnimationFrame(frame);
   }, [editor, value]);
+  useEffect(() => {
+    const scrollArea = contentScrollRef.current;
+    if (!scrollArea) return;
+    const update = () => setScrollVersion((version) => version + 1);
+    scrollArea.addEventListener("scroll", update, { passive: true });
+    return () => scrollArea.removeEventListener("scroll", update);
+  }, [editor]);
   useEffect(() => {
     editor?.setEditable(!readOnly);
   }, [editor, readOnly]);
@@ -691,6 +700,26 @@ export function ContentEditor({
   const blockOptions = internalLinkPopover?.targetBlockId && !availableBlocks.some((block) => block.id === internalLinkPopover.targetBlockId)
     ? [allAvailableBlocks.find((block) => block.id === internalLinkPopover.targetBlockId), ...availableBlocks].filter((block): block is LinkableBlock => Boolean(block))
     : availableBlocks;
+  const headings: { id: string; label: string; level: number; position: number }[] = [];
+  editor.state.doc.descendants((node, position) => {
+    if (node.type.name !== "heading" || typeof node.attrs.blockId !== "string") return;
+    headings.push({ id: node.attrs.blockId, label: node.textContent || "Untitled heading", level: Number(node.attrs.level ?? 2), position });
+  });
+  const activeHeading = (() => {
+    const scrollArea = contentScrollRef.current;
+    if (!scrollArea) return [...headings].reverse().find((heading) => heading.position <= editor.state.selection.from)?.id;
+    const top = scrollArea.getBoundingClientRect().top + 24;
+    return headings.filter((heading) => {
+      const element = editor.view.nodeDOM(heading.position);
+      return element instanceof HTMLElement && element.getBoundingClientRect().top <= top;
+    }).at(-1)?.id ?? headings[0]?.id;
+  })();
+  const goToHeading = (heading: typeof headings[number]) => {
+    const element = editor.view.nodeDOM(heading.position);
+    const scrollArea = contentScrollRef.current;
+    if (element instanceof HTMLElement && scrollArea) scrollArea.scrollTo({ top: Math.max(0, scrollArea.scrollTop + element.getBoundingClientRect().top - scrollArea.getBoundingClientRect().top - 24), behavior: "smooth" });
+    editor.commands.setTextSelection(heading.position + 1);
+  };
   const footnoteCounts = footnoteReferenceCounts(editor.getJSON());
   const footnoteOptions: EnhancedComboboxOption[] = [...footnotes]
     .sort((left, right) => {
@@ -770,7 +799,8 @@ export function ContentEditor({
         </div><div className="toolbar-group toolbar-fixed"><div className="toolbar-menu"><button type="button" data-tooltip="text align" aria-label="text align" className={toolbarMenu === "align" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); toggleToolbarMenu("align", event.currentTarget); }} {...toolbarTooltipProps("text align")}><AlignLeft /><ChevronDown className="toolbar-chevron" /></button>{toolbarMenu === "align" && <div className="toolbar-dropdown toolbar-icon-dropdown" style={toolbarMenuPosition ?? undefined}>{button("align left", () => editor.chain().focus().setTextAlign("left").run(), editor.getAttributes("paragraph").textAlign === "left")}{button("align center", () => editor.chain().focus().setTextAlign("center").run(), editor.getAttributes("paragraph").textAlign === "center")}{button("align right", () => editor.chain().focus().setTextAlign("right").run(), editor.getAttributes("paragraph").textAlign === "right")}</div>}</div></div><div className="toolbar-group toolbar-fixed">
         <div className="toolbar-menu"><button type="button" data-tooltip="more" aria-label="more" className={toolbarMenu === "more" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); toggleToolbarMenu("more", event.currentTarget); }} {...toolbarTooltipProps("more")}><Ellipsis /></button>{toolbarMenu === "more" && <div className="toolbar-dropdown" style={toolbarMenuPosition ?? undefined}>{menuItem("Code block", () => insertBlock("codeBlock"))}{menuItem("Place", () => insertBlock("place"))}{menuItem("Quote", () => insertBlock("quote"))}{menuItem("Notice", () => insertBlock("notice"))}{menuItem("Carousel", () => insertBlock("carousel"))}{menuItem("Embed", () => insertBlock("embed"))}{menuItem("Component preview", () => insertBlock("componentPreview"))}{menuItem("Layout", () => insertBlock("layout"))}</div>}</div></div>
       </div>}
-      <div className="content-scroll-area">
+      {headings.length > 0 && <aside className="group/toc absolute right-4 top-16 z-11" aria-label="Table of contents"><div className="flex flex-col items-end gap-3 rounded-[.35rem] bg-white/80 p-1 backdrop-blur-sm group-hover/toc:hidden">{headings.map((heading) => <button key={heading.id} type="button" aria-label={heading.label} onClick={() => goToHeading(heading)} className={`h-0.5 rounded-full transition-colors duration-200 ${heading.level === 2 ? "w-5" : heading.level === 3 ? "mr-2 w-3" : "mr-4 w-2"} ${activeHeading === heading.id ? "bg-[#057249]" : "bg-[#dfe2e5]"}`} />)}</div><div className="hidden group-hover/toc:block"><ComboboxDropdown className="!static !mt-0 w-56 shadow-[0_12px_30px_#1d29391c]" options={headings.map((heading) => ({ id: heading.id, label: heading.label, detail: `H${heading.level}` }))} onChange={(id) => { const heading = headings.find((item) => item.id === id); if (heading) goToHeading(heading); }} /></div></aside>}
+      <div className="content-scroll-area" ref={contentScrollRef} data-scroll-version={scrollVersion}>
         <EditorContent
           editor={editor}
           onKeyDownCapture={(event) => {

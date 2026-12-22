@@ -277,7 +277,7 @@ function PlaceView(props: ViewProps) {
 }
 
 function block(name: string, content: string, component: ComponentType<ViewProps>, attrs: Record<string, unknown>) {
-  return Node.create({ name, group: "block", content, isolating: true, defining: true, selectable: true, draggable: false, addAttributes: () => attrs, parseHTML: () => [{ tag: `div[data-type="${name}"]` }], renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes({ "data-type": name }, HTMLAttributes), 0], addNodeView: () => ReactNodeViewRenderer(component) });
+  return Node.create({ name, group: "block", content, isolating: true, defining: true, selectable: true, draggable: false, addAttributes: () => attrs, parseHTML: () => [{ tag: `div[data-type="${name}"]` }], renderHTML: ({ HTMLAttributes }) => content ? ["div", mergeAttributes({ "data-type": name }, HTMLAttributes), 0] : ["div", mergeAttributes({ "data-type": name }, HTMLAttributes)], addNodeView: () => ReactNodeViewRenderer(component) });
 }
 
 export const CodeBlockNode = Node.create({ name: "codeBlock", group: "block", content: "text*", isolating: true, defining: true, selectable: true, draggable: false, code: true, whitespace: "pre", addAttributes: () => ({ blockId: { default: null } }), parseHTML: () => [{ tag: 'div[data-type="codeBlock"]' }], renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes({ "data-type": "codeBlock" }, HTMLAttributes), 0], addNodeView: () => ReactNodeViewRenderer(CodeView) });

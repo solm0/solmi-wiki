@@ -11,6 +11,13 @@ export type EnhancedComboboxOption = ComboboxOption & {
   action?: ComboboxOptionAction;
 };
 
+/** The option list shared by internal links, relationship pickers, and compact menus. */
+export function ComboboxDropdown({ options, onChange, className = "" }: { options: EnhancedComboboxOption[]; onChange: (id: string) => void; className?: string }) {
+  return <div className={`selector-options internal-combobox-options ${className}`.trim()} role="listbox">
+    {options.map((option) => <div className="internal-combobox-option" key={option.id}><button type="button" onClick={() => onChange(option.id)}><span>{option.label}</span>{option.detail && <small>{option.detail}</small>}</button>{option.connected && <span className="combobox-connected-dot" aria-label="Connected to content" />}{option.action && <IconButton aria-label={option.action.ariaLabel} onMouseDown={(event) => event.preventDefault()} onClick={(event) => { event.stopPropagation(); option.action?.onAction(); }}><X size={16} /></IconButton>}</div>)}
+  </div>;
+}
+
 export function SingleCombobox({
   options,
   selectedId,
@@ -41,8 +48,6 @@ export function SingleCombobox({
   }, []);
   return <div className="internal-combobox" ref={root}>
     {selectOnly ? <button type="button" className="internal-combobox-selected" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((current) => !current)}><span>{selected?.label ?? placeholder}</span><ChevronDown size={17} aria-hidden="true" /></button> : selected ? <div className="internal-combobox-selected"><span>{selected.label}</span><IconButton aria-label={`Clear selected ${placeholder}`} onClick={() => { setQuery(""); onChange(); }}><X size={17} /></IconButton></div> : <input value={query} placeholder={placeholder} onFocus={() => { setOpen(true); onQueryChange?.(query); }} onChange={(event) => { setQuery(event.target.value); setOpen(true); onQueryChange?.(event.target.value); }} />}
-    {open && (selectOnly || !selected) && <div className="selector-options internal-combobox-options" role="listbox">
-      {visible.map((option) => <div className="internal-combobox-option" key={option.id}><button type="button" onClick={() => { setQuery(""); setOpen(false); onChange(option.id); }}><span>{option.label}</span>{option.detail && <small>{option.detail}</small>}</button>{option.connected && <span className="combobox-connected-dot" aria-label="Connected to content" />}{option.action && <IconButton aria-label={option.action.ariaLabel} onMouseDown={(event) => event.preventDefault()} onClick={(event) => { event.stopPropagation(); option.action?.onAction(); }}><X size={16} /></IconButton>}</div>)}
-    </div>}
+    {open && (selectOnly || !selected) && <ComboboxDropdown options={visible} onChange={(id) => { setQuery(""); setOpen(false); onChange(id); }} />}
   </div>;
 }
