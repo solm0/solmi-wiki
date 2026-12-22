@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { operatorsFor, postFields, type ListField } from "@/lib/list-schema";
+import { button, input, popover, primaryButton } from "./ui";
 
 export function ListControls({
   label,
@@ -80,7 +81,7 @@ export function ListControls({
   };
   return (
     <div ref={root}>
-      <div className="collection-toolbar">
+      <div className="relative flex items-center justify-start gap-4 max-md:flex-col max-md:items-stretch text-sm">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -88,17 +89,19 @@ export function ListControls({
               search: String(new FormData(e.currentTarget).get("search") ?? ""),
             });
           }}
+          className="flex gap-2"
         >
           <input
+            className={`${input} w-[min(14rem,45vw)] py-2 max-md:w-full`}
             name="search"
             defaultValue={params.get("search") ?? ""}
             placeholder={`Search ${label}`}
           />
-          <button onClick={closeOthers}>Search</button>
+          <button className={button} onClick={closeOthers}>Search</button>
         </form>
-        <span className="popup-anchor">
+        <span className="relative inline-block">
           <button
-            className="filter-button"
+            className={`${button} bg-[#e9f2ff] text-[#2865d6] hover:bg-[#dceaff]`}
             onClick={() => {
               setFilterOpen(!filterOpen);
               setSortOpen(false);
@@ -108,7 +111,7 @@ export function ListControls({
             Filter
           </button>
           {filterOpen && (
-            <div className="filter-popover">
+            <div className={`${popover} right-0 top-[3.3rem] w-[min(20rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] [&_label]:grid [&_label]:gap-1 [&_label]:text-[.82rem] [&_label]:text-[#71808a] [&_select]:w-full [&_select]:rounded-[.4rem] [&_select]:border [&_select]:border-[#dfe2e5] [&_select]:bg-transparent [&_select]:p-[.65rem] [&_input]:w-full [&_input]:rounded-[.4rem] [&_input]:border [&_input]:border-[#dfe2e5] [&_input]:bg-transparent [&_input]:p-[.65rem]`}>
               <strong>Filter</strong>
               <label>
                 Field
@@ -212,7 +215,7 @@ export function ListControls({
             </div>
           )}
         </span>
-        <button
+        <button className={button}
           onClick={() => {
             closeOthers();
             router.push("?");
@@ -221,7 +224,7 @@ export function ListControls({
           Reset to defaults
         </button>
         {canCreate && <Link
-          className="create"
+          className={primaryButton}
           onClick={closeOthers}
           href={`${pathname}/create`}
         >
@@ -229,14 +232,14 @@ export function ListControls({
         </Link>}
       </div>
       {params.get("field") && (
-        <div className="filter-chip">
+        <div className="my-4 inline-flex items-center gap-2 rounded-full bg-[#edf0f3] px-3 py-1.5 text-[#71808a] [&_button]:border-0 [&_button]:bg-transparent [&_button]:font-inherit [&_button]:text-inherit">
           {field.label} {op} {params.get("value")}{" "}
           <button onClick={() => go({ field: "", op: "", value: "" })}>
             ×
           </button>
         </div>
       )}
-      <div className="list-status">
+      <div className="my-5 text-[1.05rem] [&_button]:border-0 [&_button]:bg-transparent [&_button]:p-0 [&_button]:font-inherit [&_button]:text-inherit [&_button]:opacity-50 [&_button]:transition-opacity [&_button:hover]:opacity-70">
         Showing{" "}
         <b>
           {total ? `${(page - 1) * 50 + 1}–${(page - 1) * 50 + shown}` : "0"}
@@ -246,7 +249,7 @@ export function ListControls({
           {total} {label}
         </b>
         , sorted by{" "}
-        <span className="popup-anchor">
+        <span className="relative inline-block">
           <button
             onClick={() => {
               setSortOpen(!sortOpen);
@@ -257,7 +260,7 @@ export function ListControls({
             {postFields.find((x) => x.key === sort)?.label ?? sort}
           </button>
           {sortOpen && (
-            <div className="sort-popover">
+            <div className={`${popover} right-0 top-full mt-2 min-w-56 p-2 [&_button]:rounded-[.35rem] [&_button]:p-2 [&_button]:text-left [&_button:hover]:bg-[#e9f2ff] [&_button:hover]:text-[#2865d6]`}>
               {postFields
                 .filter((x) => x.sortable)
                 .map((x) => (
@@ -283,7 +286,7 @@ export function ListControls({
           {dir === "asc" ? "ascending" : "descending"}
         </button>{" "}
         with{" "}
-        <span className="popup-anchor">
+        <span className="relative inline-block">
           <button
             onClick={() => {
               setColumnsOpen(!columnsOpen);
@@ -294,7 +297,7 @@ export function ListControls({
             {columns.length} columns
           </button>
           {columnsOpen && (
-            <div className="filter-popover columns-popover">
+            <div className={`${popover} right-0 top-[3.3rem] max-h-[32rem] w-[min(18rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] overflow-auto`}>
               <strong>Columns</strong>
               {postFields.map((x) => (
                 <label className="check" key={x.key}>

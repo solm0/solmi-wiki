@@ -11,12 +11,17 @@ import {
 } from "@tiptap/react";
 import type { ComponentType, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pencil, Plus, X } from "lucide-react";
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, arrayMove, horizontalListSortingStrategy, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { SingleCombobox, type ComboboxOption } from "./single-combobox";
 import { IconButton } from "./icon-button";
+import { CloudinaryThumbnailPicker } from "./cloudinary-thumbnail-picker";
 import { editorSchemas } from "@/lib/editor-schema";
 import { validateEditorField, type FieldError } from "@/lib/editor-validation";
-import { ContentModal } from "./content-modal";
+import { ConfirmModal, ContentModal, ModalActions, ModalHeading } from "./content-modal";
+import { button, dangerButton, field, input, primaryButton } from "./ui";
 
 type MediaItem = {
   id: string;
@@ -50,12 +55,16 @@ function selectComponent(props: ViewProps) {
   props.editor.commands.focus();
 }
 
-function isControl(target: EventTarget | null) {
-  return target instanceof HTMLElement && Boolean(target.closest("input, select, button, textarea, a, iframe, summary"));
+function clearComponentSelection(props: ViewProps) {
+  const position = props.getPos();
+  if (typeof position !== "number") return;
+  const { doc } = props.editor.state;
+  const resolved = doc.resolve(Math.min(position + props.node.nodeSize, doc.content.size));
+  props.editor.view.dispatch(props.editor.state.tr.setSelection(TextSelection.near(resolved, -1)));
 }
 
-function removeComponent(props: ViewProps) {
-  if (window.confirm(`Delete ${labelFor(props.node)} block?`)) props.deleteNode();
+function isControl(target: EventTarget | null) {
+  return target instanceof HTMLElement && Boolean(target.closest("input, select, button, textarea, a, iframe, summary"));
 }
 
 function BlockDropdown({ value, options, onChange }: { value: string; options: readonly string[]; onChange: (value: string) => void }) {
@@ -69,19 +78,23 @@ function BlockDropdown({ value, options, onChange }: { value: string; options: r
   return <span className="block-dropdown" ref={root} contentEditable={false}><button type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((current) => !current)}>{value}</button>{open && <span className="selector-options block-dropdown-options" role="listbox">{options.map((option) => <button type="button" key={option} role="option" aria-selected={option === value} onClick={() => { onChange(option); setOpen(false); }}>{option}</button>)}</span>}</span>;
 }
 
-function ComponentFrame({ children, ...props }: ViewProps & { children: ReactNode }) {
+function ComponentFrame({ children, bare = false, ...props }: ViewProps & { children: ReactNode; bare?: boolean }) {
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const label = labelFor(props.node);
   const onFramePointerDown = (event: React.MouseEvent<HTMLElement>) => {
-    if (event.shiftKey || isControl(event.target)) return;
+    if (event.shiftKey) return;
+    if (isControl(event.target)) { event.stopPropagation(); clearComponentSelection(props); return; }
     event.preventDefault();
     selectComponent(props);
   };
   return (
-    <NodeViewWrapper className={`component-frame block-${props.node.type.name}${props.selected ? " is-component-selected" : ""}`} onMouseDown={onFramePointerDown}>
-      <header className="component-frame-header" contentEditable={false}>
-        <strong>{labelFor(props.node)}</strong>
-        <IconButton aria-label={`Delete ${labelFor(props.node)} block`} onMouseDown={(event) => event.preventDefault()} onClick={() => removeComponent(props)}><X size={17} /></IconButton>
-      </header>
+    <NodeViewWrapper className={`component-frame block-${props.node.type.name}${bare ? " relative min-w-0 max-w-full overflow-hidden" : ""}${props.selected ? " is-component-selected" : ""}`} onMouseDown={onFramePointerDown}>
+      {!bare && <header className="component-frame-header" contentEditable={false}>
+        <strong>{label}</strong>
+        <IconButton aria-label={`Delete ${label} block`} onMouseDown={(event) => event.preventDefault()} onClick={() => setConfirmingDelete(true)}><X size={17} /></IconButton>
+      </header>}
       {children}
+      {confirmingDelete && <ConfirmModal label={`Delete ${label} block`} title={`Delete ${label} block?`} description="This component will be removed from the document." onClose={() => setConfirmingDelete(false)} onConfirm={() => props.deleteNode()} />}
     </NodeViewWrapper>
   );
 }
@@ -95,23 +108,13 @@ function TextComponent({ children, ...props }: ViewProps & { children: ReactNode
 }
 
 function CodeView(props: ViewProps) {
-  const plainField = (key: "caption" | "language", placeholder: string) => <span className="component-plain-input" role="textbox" aria-label={`Code ${key}`} contentEditable suppressContentEditableWarning data-placeholder={placeholder} onBlur={(event) => props.updateAttributes({ [key]: event.currentTarget.textContent ?? "" })}>{props.node.attrs[key] ?? ""}</span>;
-  return <TextComponent {...props}><pre className="code-editor"><NodeViewContent className="code-content" /></pre><div className="code-meta" contentEditable={false}>{plainField("caption", "Caption")}{plainField("language", "Language")}</div></TextComponent>;
+  return <TextComponent {...props}><pre className="code-editor"><NodeViewContent className="code-content" /></pre></TextComponent>;
 }
 function QuoteView(props: ViewProps) {
-  const exitAttribution = (event: React.KeyboardEvent<HTMLElement>) => {
-    if (event.key !== "Enter") return;
-    const position = props.getPos();
-    if (typeof position !== "number") return;
-    event.preventDefault();
-    const insertAt = position + props.node.nodeSize;
-    const paragraph = props.editor.state.schema.nodes.paragraph.create();
-    const transaction = props.editor.state.tr.insert(insertAt, paragraph);
-    transaction.setSelection(TextSelection.create(transaction.doc, insertAt + 1));
-    props.editor.view.dispatch(transaction);
-    props.editor.commands.focus();
-  };
-  return <TextComponent {...props}><blockquote className="quote-editor"><NodeViewContent /><span className="component-plain-input quote-attribution" role="textbox" aria-label="Quote attribution" contentEditable suppressContentEditableWarning data-placeholder="From whom?" onBlur={(event) => props.updateAttributes({ attribution: event.currentTarget.textContent ?? "" })} onKeyDown={exitAttribution}>{props.node.attrs.attribution ?? ""}</span></blockquote></TextComponent>;
+  return <TextComponent {...props}><blockquote><NodeViewContent /></blockquote></TextComponent>;
+}
+function QuoteAttributionView(props: ViewProps) {
+  return <NodeViewWrapper className={`quote-attribution${props.node.content.size ? "" : " is-empty"}`} data-placeholder="From whom?"><NodeViewContent /></NodeViewWrapper>;
 }
 function NoticeView(props: ViewProps) {
   const intent = String(props.node.attrs.intent);
@@ -123,10 +126,60 @@ function cloudinaryPreview(item: MediaItem) {
   if (/^https?:\/\//.test(item.imageSrc)) return item.imageSrc;
   return `https://res.cloudinary.com/dpqjfptr6/${item.type === "audio" ? "video" : item.type}/upload/f_auto,q_auto,w_400/${item.imageSrc}${item.isGif ? ".gif" : ".jpg"}`;
 }
+const emptyMedia = (): MediaItem => ({ id: crypto.randomUUID(), alt: "", imageSrc: "", type: "image", fit: "ver", isGif: false });
+
+function CarouselMediaModal({ item, onClose, onSave }: { item?: MediaItem; onClose: () => void; onSave: (item: MediaItem, additionalPublicIds: string[]) => void }) {
+  const [draft, setDraft] = useState<MediaItem>(item ?? emptyMedia());
+  const [additionalPublicIds, setAdditionalPublicIds] = useState<string[]>([]);
+  const [mediaError, setMediaError] = useState<string>();
+  const update = (values: Partial<MediaItem>) => setDraft((current) => ({ ...current, ...values }));
+  return <ContentModal label={item ? "Edit carousel media" : "Add carousel media"} className="max-w-[44rem]" onClose={onClose}>
+    <div className="grid gap-4">
+      <h2 className="m-0 text-lg font-semibold">{item ? "Edit media" : "Add media"}</h2>
+      <CloudinaryThumbnailPicker key={draft.imageSrc} value={draft.imageSrc} error={mediaError} onChange={(imageSrc) => { setMediaError(undefined); update({ imageSrc }); }} onBlur={(imageSrc) => update({ imageSrc })} onError={setMediaError} multiple insertCaption="Add to carousel" onSelectAssets={(publicIds) => setAdditionalPublicIds(publicIds.slice(1))} />
+      {additionalPublicIds.length > 0 && <p className="m-0 text-sm text-[#71808a]">{additionalPublicIds.length} additional media item{additionalPublicIds.length === 1 ? "" : "s"} will be added.</p>}
+      <label className={field}><span>Alternative text</span><input className={input} value={draft.alt} onChange={(event) => update({ alt: event.target.value })} /></label>
+      <div className={field}><span>Type</span><SingleCombobox selectOnly options={[{ id: "image", label: "Image" }, { id: "video", label: "Video" }, { id: "audio", label: "Audio" }]} selectedId={draft.type} placeholder="Select type" onChange={(type) => type && update({ type: type as MediaItem["type"] })} /></div>
+      <div className={field}><span>Fit</span><SingleCombobox selectOnly options={[{ id: "ver", label: "Vertical" }, { id: "hor", label: "Horizontal" }]} selectedId={draft.fit} placeholder="Select fit" onChange={(fit) => fit && update({ fit: fit as MediaItem["fit"] })} /></div>
+      <label className="check"><input type="checkbox" checked={draft.isGif} onChange={(event) => update({ isGif: event.target.checked })} /> GIF</label>
+      <div className="flex justify-between gap-2"><span>{item && <button type="button" className={dangerButton} onClick={() => onSave({ ...draft, id: "" }, [])}>Delete media</button>}</span><div className="flex gap-2"><button type="button" className={button} onClick={onClose}>Cancel</button><button type="button" className={primaryButton} onClick={() => { if (!draft.imageSrc.trim()) { setMediaError("Choose a Cloudinary media item."); return; } if (!mediaError) onSave(draft, additionalPublicIds); }}>Save</button></div></div>
+    </div>
+  </ContentModal>;
+}
+
+function CarouselThumb({ item, active, onSelect, onEdit }: { item: MediaItem; active: boolean; onSelect: () => void; onEdit: () => void }) {
+  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: item.id });
+  return <div ref={setNodeRef} className="group relative aspect-[4/3] h-16 shrink-0 overflow-hidden rounded-[.35rem] bg-[#eef0f2]" style={{ transform: CSS.Transform.toString(transform), transition }} onMouseDown={(event) => event.stopPropagation()} {...attributes} {...listeners}><button type="button" className="size-full" aria-label={`Preview ${item.alt || "media"}`} onClick={onSelect}><img className={`size-full object-cover transition-opacity ${active ? "opacity-100" : "opacity-70 group-hover:opacity-40"}`} src={cloudinaryPreview(item)} alt="" /></button><IconButton className="pointer-events-none invisible absolute right-1 top-1 z-1 size-6 bg-white/90 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100" aria-label={`Edit ${item.alt || "media"}`} onMouseDown={(event) => event.stopPropagation()} onClick={onEdit}><Pencil size={14} /></IconButton></div>;
+}
+
 function CarouselView(props: ViewProps) {
   const items = (Array.isArray(props.node.attrs.items) ? props.node.attrs.items : []) as MediaItem[];
-  const update = (next: MediaItem[]) => props.updateAttributes({ items: next });
-  return <ComponentFrame {...props}><div className="carousel-editor" contentEditable={false}>{items.map((item, index) => <section key={item.id} className="carousel-item"><div className="media-thumb">{cloudinaryPreview(item) ? <img src={cloudinaryPreview(item)} alt="" /> : "Media unavailable"}</div><label>Alt text<input value={item.alt} onChange={(e) => update(items.map((x, i) => i === index ? { ...x, alt: e.target.value } : x))} /></label><label>Public ID / URL<input value={item.imageSrc} onChange={(e) => update(items.map((x, i) => i === index ? { ...x, imageSrc: e.target.value } : x))} /></label><BlockDropdown value={item.type} options={["image", "video", "audio"]} onChange={(type) => update(items.map((x, i) => i === index ? { ...x, type: type as MediaItem["type"] } : x))} /><BlockDropdown value={item.fit} options={["ver", "hor"]} onChange={(fit) => update(items.map((x, i) => i === index ? { ...x, fit: fit as MediaItem["fit"] } : x))} /><label><input type="checkbox" checked={item.isGif} onChange={(e) => update(items.map((x, i) => i === index ? { ...x, isGif: e.target.checked } : x))} /> GIF</label><button type="button" onClick={() => update(items.filter((_, i) => i !== index))}>Remove item</button></section>)}</div><button type="button" contentEditable={false} onClick={() => update([...items, { id: crypto.randomUUID(), alt: "", imageSrc: "", type: "image", fit: "ver", isGif: false }])}>Add media</button></ComponentFrame>;
+  const [activeId, setActiveId] = useState<string | undefined>(items[0]?.id);
+  const [editingId, setEditingId] = useState<string | "new" | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
+  const activeIndex = Math.max(0, items.findIndex((item) => item.id === activeId));
+  const active = items[activeIndex];
+  const update = (next: MediaItem[]) => { props.updateAttributes({ items: next }); if (!next.some((item) => item.id === activeId)) setActiveId(next[0]?.id); };
+  const save = (next: MediaItem, additionalPublicIds: string[]) => {
+    if (!next.id) { update(items.filter((item) => item.id !== activeId)); setEditingId(null); return; }
+    const exists = items.some((item) => item.id === next.id);
+    const additions = additionalPublicIds.map((imageSrc) => ({ ...emptyMedia(), imageSrc, type: next.type, fit: next.fit, isGif: next.isGif }));
+    const result = exists ? items.map((item) => item.id === next.id ? next : item) : [...items, next];
+    update([...result, ...additions]); setActiveId(next.id); setEditingId(null);
+  };
+  const reorder = ({ active, over }: DragEndEvent) => { if (!over || active.id === over.id) return; const oldIndex = items.findIndex((item) => item.id === active.id); const newIndex = items.findIndex((item) => item.id === over.id); if (oldIndex >= 0 && newIndex >= 0) update(arrayMove(items, oldIndex, newIndex)); };
+  return <><ComponentFrame bare {...props}>
+    <div className="relative grid aspect-video w-full min-w-0 min-h-0 place-items-center overflow-hidden rounded-[.45rem] bg-[#f1f2f3]">
+      {active?.imageSrc ? <img className="size-full object-contain" src={cloudinaryPreview(active)} alt={active.alt} /> : <span className="text-sm text-[#71808a]">Add media to start this carousel.</span>}
+      {activeIndex > 0 && <IconButton className="absolute left-3 top-1/2 -translate-y-1/2 bg-white/90 shadow" aria-label="Previous media" onMouseDown={(event) => event.stopPropagation()} onClick={() => setActiveId(items[activeIndex - 1].id)}><ChevronLeft size={18} /></IconButton>}
+      {activeIndex < items.length - 1 && <IconButton className="absolute right-3 top-1/2 -translate-y-1/2 bg-white/90 shadow" aria-label="Next media" onMouseDown={(event) => event.stopPropagation()} onClick={() => setActiveId(items[activeIndex + 1].id)}><ChevronRight size={18} /></IconButton>}
+    </div>
+    <div className="relative h-20 min-w-0">
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorder}><SortableContext items={items.map((item) => item.id)} strategy={horizontalListSortingStrategy}><div className="flex h-20 gap-2 overflow-x-auto pb-1 pr-44">{items.map((item) => <CarouselThumb key={item.id} item={item} active={item.id === activeId} onSelect={() => setActiveId(item.id)} onEdit={() => { setActiveId(item.id); setEditingId(item.id); }} />)}<button type="button" className="grid aspect-[4/3] h-16 shrink-0 place-items-center rounded-[.35rem] bg-[#eef0f2] text-[#71808a] hover:bg-[#dfe2e5]" aria-label="Add media" onMouseDown={(event) => event.stopPropagation()} onClick={() => setEditingId("new")}><Plus size={20} /></button></div></SortableContext></DndContext>
+      <button type="button" className={`${button} absolute right-0 bottom-1 w-auto whitespace-nowrap`} onMouseDown={(event) => event.stopPropagation()} onClick={() => setConfirmingDelete(true)}>Delete Carousel</button>
+    </div>
+  </ComponentFrame>{confirmingDelete && <ConfirmModal label="Delete carousel" title="Delete carousel?" description="This carousel and all of its media references will be removed from the document." onClose={() => setConfirmingDelete(false)} onConfirm={() => props.deleteNode()} />}{editingId && <CarouselMediaModal item={editingId === "new" ? undefined : items.find((item) => item.id === editingId)} onClose={() => setEditingId(null)} onSave={save} />}</>;
 }
 function isAllowedEmbed(value: string) {
   try { return ["www.youtube.com", "youtube.com", "youtu.be", "player.vimeo.com", "vimeo.com", "open.spotify.com"].includes(new URL(value).hostname); } catch { return false; }
@@ -137,7 +190,7 @@ function EmbedView(props: ViewProps) {
 }
 function ComponentPreviewView(props: ViewProps) {
   const name = String(props.node.attrs.componentName ?? "");
-  return <ComponentFrame {...props}><label className="block-field">Component name<input value={name} placeholder="kebab-case" onChange={(e) => props.updateAttributes({ componentName: e.target.value })} /></label><div className="component-preview" contentEditable={false}>{name ? <iframe title={`${name} preview`} sandbox="allow-scripts" src={`https://lib-comp-teal.vercel.app/${encodeURIComponent(name)}`} /> : "Select a component to preview."}</div></ComponentFrame>;
+  return <ComponentFrame {...props}><label className="block-field"><input value={name} placeholder="component-name" onChange={(e) => props.updateAttributes({ componentName: e.target.value })} /></label><div className="component-preview" contentEditable={false}>{name ? <iframe title={`${name} preview`} sandbox="allow-scripts" src={`https://lib-comp-teal.vercel.app/${encodeURIComponent(name)}`} /> : "Select a component to preview."}</div></ComponentFrame>;
 }
 function LayoutView(props: ViewProps) {
   const columns = (props.node.attrs.columns ?? [1, 1]) as number[];
@@ -147,7 +200,7 @@ function LayoutView(props: ViewProps) {
     if (typeof position !== "number") return;
     const areaType = props.editor.state.schema.nodes.layoutArea;
     const areas = Array.from({ length: next.length }, (_, index) => {
-      const current = props.node.child(index);
+      const current = index < props.node.childCount ? props.node.child(index) : null;
       if (current) return current;
       return areaType.create(
         { blockId: crypto.randomUUID() },
@@ -166,13 +219,13 @@ function LayoutView(props: ViewProps) {
   };
   const layout = columns.join(":");
   const layouts = layoutPresets.map((preset) => preset.join(":"));
-  return <TextComponent {...props}><NodeViewContent className={`layout-editor layout-${columns.join("-")}`} /><div className="layout-meta"><BlockDropdown value={layout} options={layouts} onChange={(next) => changePreset(next.split(":").map(Number))} /></div></TextComponent>;
+  return <TextComponent {...props}><NodeViewContent className="layout-editor" style={{ "--layout-columns": columns.map((column) => `minmax(0, ${column}fr)`).join(" ") } as React.CSSProperties} /><div className="layout-meta"><BlockDropdown value={layout} options={layouts} onChange={(next) => changePreset(next.split(":").map(Number))} /></div></TextComponent>;
 }
-function AreaView(props: ViewProps) { const empty = !props.node.textContent; return <NodeViewWrapper className="layout-area-editor"><NodeViewContent />{empty && <span className="layout-placeholder" contentEditable={false}>Empty layout area</span>}</NodeViewWrapper>; }
+function AreaView(props: ViewProps) { const empty = !props.node.textContent; return <NodeViewWrapper className={`layout-area-editor${empty ? " is-empty" : ""}`} data-placeholder="Empty layout area"><NodeViewContent /></NodeViewWrapper>; }
 
 type PlaceDraft = { id?: string; name: string; lat: string; lng: string; collection: "places" };
 
-function PlaceEditorModal({ place, onClose, onSaved, onDeleted }: { place?: PlaceDraft; onClose: () => void; onSaved: (place: PlaceDraft) => void; onDeleted: () => void }) {
+function PlaceEditorModal({ place, onClose, onSaved }: { place?: PlaceDraft; onClose: () => void; onSaved: (place: PlaceDraft) => void }) {
   const [draft, setDraft] = useState<PlaceDraft>(place ?? { collection: "places", name: "", lat: "", lng: "" });
   const [errors, setErrors] = useState<FieldError[]>([]);
   const [saving, setSaving] = useState(false);
@@ -199,28 +252,19 @@ function PlaceEditorModal({ place, onClose, onSaved, onDeleted }: { place?: Plac
     } catch { setErrors([{ field: "form", message: "Unable to save this place because of a network error." }]); }
     finally { setSaving(false); }
   };
-  const remove = async () => {
-    if (!draft.id || !window.confirm(`Delete ${draft.name || "this place"}?`)) return;
-    setSaving(true);
-    try {
-      const response = await fetch(`/api/items/places/${draft.id}`, { method: "DELETE" });
-      const result = await response.json();
-      if (!response.ok) { setErrors(result.errors ?? [{ field: "form", message: result.dependency?.length ? "Remove this place from linked posts before deleting it." : "Unable to delete this place." }]); return; }
-      onDeleted();
-    } catch { setErrors([{ field: "form", message: "Unable to delete this place because of a network error." }]); }
-    finally { setSaving(false); }
-  };
   const input = (field: typeof fields[number]) => <label className="field" key={field.key}><span>{field.label}</span>{field.description && <small className="field-description">{field.description}</small>}<input type="text" value={String(draft[field.key as keyof PlaceDraft] ?? "")} placeholder={field.placeholder} aria-invalid={Boolean(error(field.key))} onChange={(event) => { const value = event.target.value; setDraft((current) => ({ ...current, [field.key]: value })); if (error(field.key)) validate(field.key, value); }} onBlur={(event) => validate(field.key, event.target.value)} />{error(field.key) && <small className="field-error">{error(field.key)}</small>}</label>;
   const name = fields.find((field) => field.key === "name");
   const latitude = fields.find((field) => field.key === "lat");
   const longitude = fields.find((field) => field.key === "lng");
-  return <ContentModal label={draft.id ? "Edit place" : "Create place"} className="place-modal" onClose={onClose}><h2>{draft.id ? "Edit place" : "Create place"}</h2>{name && input(name)}<div className="field-row place-coordinate-row">{latitude && input(latitude)}{longitude && input(longitude)}</div>{error("form") && <p className="form-error">{error("form")}</p>}<div className="place-modal-actions">{draft.id && <button type="button" className="delete" disabled={saving} onClick={remove}>Delete</button>}<span /><button type="button" disabled={saving} onClick={onClose}>Cancel</button><button type="button" className="save" disabled={saving} onClick={save}>{saving ? "Saving…" : draft.id ? "Save changes" : "Create"}</button></div></ContentModal>;
+  const title = draft.id ? "Edit place" : "Create place";
+  return <ContentModal label={title} className="max-w-[44rem]" onClose={onClose}><div className="grid gap-4"><ModalHeading title={title} description="Add a place for use in your content." />{name && input(name)}<div className="grid grid-cols-2 gap-5">{latitude && input(latitude)}{longitude && input(longitude)}</div>{error("form") && <p className="m-0 text-sm text-[#b63830]">{error("form")}</p>}<ModalActions><button type="button" className={button} disabled={saving} onClick={onClose}>Cancel</button><button type="button" className={primaryButton} disabled={saving} onClick={save}>{saving ? "Saving…" : draft.id ? "Save changes" : "Create"}</button></ModalActions></div></ContentModal>;
 }
 
 function PlaceView(props: ViewProps) {
   const placeId = typeof props.node.attrs.placeId === "string" ? props.node.attrs.placeId : undefined;
   const [options, setOptions] = useState<ComboboxOption[]>([]);
   const [modal, setModal] = useState<"create" | "edit" | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const selected = options.find((option) => option.id === placeId);
   const load = (query = "") => fetch(`/api/relations?type=Place&q=${encodeURIComponent(query)}`).then((response) => response.ok ? response.json() : []).then((items) => setOptions((current) => {
     const next = (items as ComboboxOption[]);
@@ -229,15 +273,16 @@ function PlaceView(props: ViewProps) {
   useEffect(() => { load(); }, []);
   useEffect(() => { if (!placeId || selected) return; fetch(`/api/relations?type=Place&ids=${encodeURIComponent(placeId)}`).then((response) => response.ok ? response.json() : []).then((items) => setOptions((current) => [...current, ...(items as ComboboxOption[]).filter((item) => !current.some((old) => old.id === item.id))])).catch(() => {}); }, [placeId, selected]);
   const saved = (place: PlaceDraft) => { const option = { id: String(place.id), label: place.name, detail: `${place.lat}, ${place.lng}` }; setOptions((current) => [option, ...current.filter((item) => item.id !== option.id)]); props.updateAttributes({ placeId: option.id }); setModal(null); };
-  return <><NodeViewWrapper className={`place-block${placeId ? "" : " has-empty-place"}${props.selected ? " is-component-selected" : ""}`} contentEditable={false} onMouseDown={(event: React.MouseEvent<HTMLElement>) => { if (event.shiftKey || isControl(event.target)) return; event.preventDefault(); selectComponent(props); }}><div className="place-block-heading"><span className="place-block-label">Place</span><IconButton aria-label="Delete Place block" onMouseDown={(event) => event.preventDefault()} onClick={() => removeComponent(props)}><X size={17} /></IconButton></div><div className="place-block-controls"><SingleCombobox options={options} selectedId={placeId} placeholder="Search places" onQueryChange={load} onChange={(id) => props.updateAttributes({ placeId: id ?? null })} /><button type="button" className="media-library-button" onClick={() => setModal(placeId ? "edit" : "create")}>{placeId ? "Edit" : "Create new"}</button></div></NodeViewWrapper>{modal && <PlaceEditorModal place={modal === "edit" ? { id: placeId, collection: "places", name: selected?.label ?? "", lat: selected?.detail?.split(", ")[0] ?? "", lng: selected?.detail?.split(", ")[1] ?? "" } : undefined} onClose={() => setModal(null)} onSaved={saved} onDeleted={() => { props.updateAttributes({ placeId: null }); setModal(null); }} />}</>;
+  return <><NodeViewWrapper className={`place-block${placeId ? "" : " has-empty-place"}${props.selected ? " is-component-selected" : ""}`} contentEditable={false} onMouseDown={(event: React.MouseEvent<HTMLElement>) => { if (event.shiftKey) return; if (isControl(event.target)) { event.stopPropagation(); clearComponentSelection(props); return; } event.preventDefault(); selectComponent(props); }}><div className="place-block-heading"><span className="place-block-label">Place</span><IconButton aria-label="Delete Place block" onMouseDown={(event) => event.preventDefault()} onClick={() => setConfirmingDelete(true)}><X size={17} /></IconButton></div><div className="place-block-controls"><SingleCombobox options={options} selectedId={placeId} placeholder="Search places" onQueryChange={load} onChange={(id) => props.updateAttributes({ placeId: id ?? null })} /><button type="button" className="media-library-button" onClick={() => setModal(placeId ? "edit" : "create")}>{placeId ? "Edit" : "Create new"}</button></div></NodeViewWrapper>{confirmingDelete && <ConfirmModal label="Delete Place block" title="Delete Place block?" description="This component will be removed from the document." onClose={() => setConfirmingDelete(false)} onConfirm={() => props.deleteNode()} />}{modal && <PlaceEditorModal place={modal === "edit" ? { id: placeId, collection: "places", name: selected?.label ?? "", lat: selected?.detail?.split(", ")[0] ?? "", lng: selected?.detail?.split(", ")[1] ?? "" } : undefined} onClose={() => setModal(null)} onSaved={saved} />}</>;
 }
 
 function block(name: string, content: string, component: ComponentType<ViewProps>, attrs: Record<string, unknown>) {
   return Node.create({ name, group: "block", content, isolating: true, defining: true, selectable: true, draggable: false, addAttributes: () => attrs, parseHTML: () => [{ tag: `div[data-type="${name}"]` }], renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes({ "data-type": name }, HTMLAttributes), 0], addNodeView: () => ReactNodeViewRenderer(component) });
 }
 
-export const CodeBlockNode = Node.create({ name: "codeBlock", group: "block", content: "text*", isolating: true, defining: true, selectable: true, draggable: false, code: true, whitespace: "pre", addAttributes: () => ({ blockId: { default: null }, caption: { default: "" }, language: { default: "" } }), parseHTML: () => [{ tag: 'div[data-type="codeBlock"]' }], renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes({ "data-type": "codeBlock" }, HTMLAttributes), 0], addNodeView: () => ReactNodeViewRenderer(CodeView) });
-export const QuoteBlockNode = block("quote", "block+", QuoteView, { blockId: { default: null }, attribution: { default: "" } });
+export const CodeBlockNode = Node.create({ name: "codeBlock", group: "block", content: "text*", isolating: true, defining: true, selectable: true, draggable: false, code: true, whitespace: "pre", addAttributes: () => ({ blockId: { default: null } }), parseHTML: () => [{ tag: 'div[data-type="codeBlock"]' }], renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes({ "data-type": "codeBlock" }, HTMLAttributes), 0], addNodeView: () => ReactNodeViewRenderer(CodeView) });
+export const QuoteBlockNode = block("quote", "block+ quoteAttribution", QuoteView, { blockId: { default: null } });
+export const QuoteAttributionNode = Node.create({ name: "quoteAttribution", content: "inline*", defining: true, parseHTML: () => [{ tag: 'span[data-type="quote-attribution"]' }], renderHTML: ({ HTMLAttributes }) => ["span", mergeAttributes({ "data-type": "quote-attribution" }, HTMLAttributes), 0], addNodeView: () => ReactNodeViewRenderer(QuoteAttributionView) });
 export const NoticeBlockNode = block("notice", "block+", NoticeView, { blockId: { default: null }, intent: { default: "info" } });
 export const CarouselBlockNode = block("carousel", "", CarouselView, { blockId: { default: null }, items: { default: [] } });
 export const EmbedBlockNode = block("embed", "", EmbedView, { blockId: { default: null }, src: { default: "" }, title: { default: "" }, aspectRatio: { default: "video" } });
@@ -272,4 +317,4 @@ const componentKeyboard = Extension.create({
     })];
   },
 });
-export const legacyBlockExtensions = [CodeBlockNode, QuoteBlockNode, NoticeBlockNode, CarouselBlockNode, EmbedBlockNode, ComponentPreviewBlockNode, LayoutAreaNode, LayoutBlockNode, PlaceBlockNode, componentKeyboard];
+export const legacyBlockExtensions = [CodeBlockNode, QuoteBlockNode, QuoteAttributionNode, NoticeBlockNode, CarouselBlockNode, EmbedBlockNode, ComponentPreviewBlockNode, LayoutAreaNode, LayoutBlockNode, PlaceBlockNode, componentKeyboard];

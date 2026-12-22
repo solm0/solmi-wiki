@@ -41,10 +41,19 @@ export type EditorCollectionSchema = {
   /** Prevents create, update, and delete operations for the entire collection. */
   readOnly?: boolean;
   fields: EditorField[];
+  /** Ordered visual sections. Each section refers to field keys, keeping form layout declarative. */
+  sections?: { id: string; fields: string[] }[];
 };
 
 export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
-  posts: { fields: [
+  posts: {
+    sections: [
+      { id: "post-details", fields: ["title", "publishedAt", "status", "content", "tagId", "work", "disclaimerOn", "muteMedia"] },
+      { id: "post-hierarchy", fields: ["parentPost", "childIds"] },
+      { id: "post-media", fields: ["thumbnail", "externalLink"] },
+      { id: "post-readonly", fields: ["id", "keywordIds", "placeIds"] },
+    ],
+    fields: [
     {
       key: "title",
       label: "Title",
@@ -72,33 +81,15 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
         { label: "Draft", value: "draft" },
       ],
     },
+    { key: "content", label: "Content", type: "document", width: "full" },
     {
       key: "tagId",
-      label: "Topic tag",
+      label: "Tag",
       type: "relationship",
       width: "half",
       row: "taxonomy",
       relation: "Tag",
       multiple: false,
-    },
-    { key: "content", label: "Content", type: "document", width: "full" },
-    { 
-      key: "thumbnail",
-      label: "Thumbnail",
-      type: "text",
-      width: "full",
-      description: "Cloudinary image public ID. This applies only to 'work' type posts.",
-      placeholder: "image_public_id",
-      valueType: "cloudinaryPublicId",
-    },
-    {
-      key: "externalLink",
-      label: "External link",
-      description: "This applies only to 'work' type posts.",
-      type: "text",
-      width: "full",
-      valueType: "url",
-      placeholder: "https://",
     },
     {
       key: "work",
@@ -110,7 +101,6 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
     {
       key: "disclaimerOn",
       label: "Disclaimer on",
-      description: "Are you feeling unsure about this piece?",
       type: "checkbox",
       width: "full",
       row: "flags",
@@ -134,6 +124,24 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       label: "Children",
       type: "children",
       width: "full",
+    },
+    { 
+      key: "thumbnail",
+      label: "Thumbnail",
+      type: "text",
+      width: "full",
+      description: "Cloudinary image public ID. This applies only to 'work' type posts.",
+      placeholder: "image_public_id",
+      valueType: "cloudinaryPublicId",
+    },
+    {
+      key: "externalLink",
+      label: "External link",
+      description: "This applies only to 'work' type posts.",
+      type: "text",
+      width: "full",
+      valueType: "url",
+      placeholder: "https://",
     },
     {
       key: "id",

@@ -9,6 +9,7 @@ import { RelationshipSelector } from "./relationship-selector";
 import { CloudinaryThumbnailPicker } from "./cloudinary-thumbnail-picker";
 import { Sidebar } from "./sidebar";
 import { PostChildrenSortable } from "./post-children-sortable";
+import { button, dangerButton, primaryButton } from "./ui";
 import {
   editorSchemas,
   isCollectionReadOnly,
@@ -160,11 +161,11 @@ export function ItemEditor({
   }
   const formError = errors.find((error) => error.field === "form")?.message;
   return (
-    <div className="admin-shell editor-shell">
+    <div className="grid min-h-dvh grid-cols-[auto_minmax(0,1fr)]">
       <Sidebar active={collection} onNavigate={navigate} />
-      <section className="admin-main editor-page">
-        <header className="global-header">
-          <nav className="breadcrumb" aria-label="Breadcrumb">
+      <section className="grid h-dvh min-w-0 grid-rows-[4rem_minmax(0,1fr)_auto]">
+        <header className="flex h-16 items-center gap-4 border-b border-[#dfe2e5] bg-white/94 px-8 backdrop-blur-xl max-md:px-4">
+          <nav className="flex min-w-0 items-center gap-2 [&_a]:font-semibold [&_a]:text-[#394a54] [&_a:hover]:text-[#057249] [&_span]:truncate" aria-label="Breadcrumb">
             <Link
               href={`/${collection}`}
               onClick={(event) => {
@@ -180,7 +181,7 @@ export function ItemEditor({
             </span>
           </nav>
         </header>
-        <main className="editor-form">
+        <main className="mx-auto grid h-full w-full max-w-[58rem] content-start gap-5 overflow-auto p-8">
           <SchemaFields
             draft={draft}
             create={create}
@@ -194,25 +195,25 @@ export function ItemEditor({
             resetToken={resetToken}
           />
         </main>
-        <div className="editor-toolbar">
-          <div className="editor-toolbar-left">
+        <div className="z-4 flex min-h-[4.5rem] items-center justify-between gap-4 border-t border-[#dfe2e5] bg-white/96 px-8 backdrop-blur-xl max-md:px-4">
+          <div className="flex gap-2.5">
             {!create && !collectionReadOnly && (
               <button
                 type="button"
-                className="delete"
+                className={dangerButton}
                 disabled={saving}
                 onClick={() => setConfirming(true)}
               >
                 Delete
               </button>
             )}
-            {formError && <span className="form-error">{formError}</span>}
+            {formError && <span className="text-[#b63830]">{formError}</span>}
           </div>
-          <div className="editor-toolbar-actions">
-            {dirty && <button type="button" className="discard" disabled={saving} onClick={discardChanges}>Discard changes</button>}
+          <div className="flex gap-2.5">
+            {dirty && <button type="button" className={button} disabled={saving} onClick={discardChanges}>Discard changes</button>}
             {!collectionReadOnly && <button
               type="button"
-              className="save"
+              className={primaryButton}
               disabled={!dirty || saving}
               onClick={save}
             >
@@ -387,6 +388,9 @@ function SchemaFields({
 }) {
   const fields = editorSchemas[draft.collection].fields
     .filter((field) => !field.editOnly || !create);
+  const sections = editorSchemas[draft.collection].sections ?? [
+    { id: "default", fields: fields.map((field) => field.key) },
+  ];
   const groups = fields.reduce<{ fields: EditorField[]; row?: string }[]>(
     (rows, field) => {
       const previous = rows.at(-1);
@@ -396,66 +400,46 @@ function SchemaFields({
     },
     [],
   );
-  return (
-    <>
-      {groups.map((group, index) =>
-        group.fields.length > 1 ? (
-          <div
-            className={
-              group.row === "flags"
-                ? "checks"
-                : `field-row ${group.fields.some((field) => field.width === "fifth") ? "order-row" : ""}`
-            }
-            key={`${group.row}-${index}`}
-          >
-            {group.fields.map((field) => (
-              <SchemaField
-                field={field}
-                draft={draft}
-                set={set}
-                error={error(field.key)}
-                contentErrors={errorsForField(field.key)}
-                setFieldError={setFieldError}
-                onBlur={onBlur}
-                onNavigate={onNavigate}
-                resetToken={resetToken}
-                readOnly={collectionReadOnly || field.readOnly}
-                key={field.key}
-              />
-            ))}
-          </div>
-        ) : group.fields[0].width !== "full" ? (
-          <div className={`field-row ${group.fields[0].width}-row`} key={`${group.row}-${index}`}>
-            <SchemaField
-              field={group.fields[0]}
-              draft={draft}
-              set={set}
-              error={error(group.fields[0].key)}
-              contentErrors={errorsForField(group.fields[0].key)}
-              setFieldError={setFieldError}
-              onBlur={onBlur}
-              onNavigate={onNavigate}
-              resetToken={resetToken}
-              readOnly={collectionReadOnly || group.fields[0].readOnly}
-            />
-          </div>
-        ) : (
+  const renderGroup = (group: { fields: EditorField[]; row?: string }, index: number) =>
+    group.fields.length > 1 ? (
+      <div
+        className={
+          group.row === "flags"
+            ? "checks"
+            : `field-row ${group.fields.some((field) => field.width === "fifth") ? "order-row" : ""}`
+        }
+        key={`${group.row}-${index}`}
+      >
+        {group.fields.map((field) => (
           <SchemaField
-            key={`${group.row}-${index}`}
-            field={group.fields[0]}
+            field={field}
             draft={draft}
             set={set}
-            error={error(group.fields[0].key)}
-            contentErrors={errorsForField(group.fields[0].key)}
+            error={error(field.key)}
+            contentErrors={errorsForField(field.key)}
             setFieldError={setFieldError}
             onBlur={onBlur}
             onNavigate={onNavigate}
             resetToken={resetToken}
-            readOnly={collectionReadOnly || group.fields[0].readOnly}
+            readOnly={collectionReadOnly || field.readOnly}
+            key={field.key}
           />
-        ),
-      )}
-    </>
+        ))}
+      </div>
+    ) : group.fields[0].width !== "full" ? (
+      <div className={`field-row ${group.fields[0].width}-row`} key={`${group.row}-${index}`}>
+        <SchemaField field={group.fields[0]} draft={draft} set={set} error={error(group.fields[0].key)} contentErrors={errorsForField(group.fields[0].key)} setFieldError={setFieldError} onBlur={onBlur} onNavigate={onNavigate} resetToken={resetToken} readOnly={collectionReadOnly || group.fields[0].readOnly} />
+      </div>
+    ) : (
+      <SchemaField key={`${group.row}-${index}`} field={group.fields[0]} draft={draft} set={set} error={error(group.fields[0].key)} contentErrors={errorsForField(group.fields[0].key)} setFieldError={setFieldError} onBlur={onBlur} onNavigate={onNavigate} resetToken={resetToken} readOnly={collectionReadOnly || group.fields[0].readOnly} />
+    );
+  return (
+    <div className="grid gap-24">
+      {sections.map((section) => {
+        const keys = new Set(section.fields);
+        return <div className="grid gap-7" key={section.id}>{groups.filter((group) => group.fields.some((field) => keys.has(field.key))).map(renderGroup)}</div>;
+      })}
+    </div>
   );
 }
 
@@ -594,6 +578,7 @@ function SchemaField({
           <FieldDescription>{field.description}</FieldDescription>
           <CloudinaryThumbnailPicker
             value={String(draft.thumbnail ?? "")}
+            previewClassName="w-1/2"
             error={error}
             disabled={readOnly}
             onChange={(publicId) => set(field.key, publicId)}

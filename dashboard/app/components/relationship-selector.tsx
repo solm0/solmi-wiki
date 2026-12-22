@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { field, fieldDescription, fieldError, input, optionList } from "./ui";
 
 type Kind = "Post" | "Tag" | "Keyword" | "Place";
 type Option = { id: string; label: string };
@@ -72,10 +73,10 @@ export function RelationshipSelector({
     setQuery("");
   };
   return (
-    <label className="field relationship" ref={root}>
+    <label className={`${field} relationship`} ref={root}>
       <span>{label}</span>
-      {description && <small className="field-description">{description}</small>}
-      {!readOnly && <input
+      {description && <small className={fieldDescription}>{description}</small>}
+      {!readOnly && <input className={input}
         value={query}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${type}-relationship-error` : undefined}
@@ -114,9 +115,9 @@ export function RelationshipSelector({
           </span>
         ))}
       </div>
-      {error && <small className="field-error" id={`${type}-relationship-error`}>{error}</small>}
+      {error && <small className={fieldError} id={`${type}-relationship-error`}>{error}</small>}
       {!readOnly && open && (
-        <div className="selector-options">
+        <div className={`${optionList} inset-x-0 top-full max-h-52`}>
           {options
             .filter((option) => !ids.includes(option.id))
             .map((option) => (

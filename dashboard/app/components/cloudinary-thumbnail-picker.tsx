@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { fieldError, input } from "./ui";
 
 type CloudinaryAsset = { public_id?: string; resource_type?: string };
 type CloudinarySelection = { assets?: CloudinaryAsset[] };
@@ -48,6 +49,10 @@ export function CloudinaryThumbnailPicker({
   onChange,
   onBlur,
   onError,
+  multiple = false,
+  onSelectAssets,
+  insertCaption = "Use as thumbnail",
+  previewClassName = "w-full",
 }: {
   value: string;
   error?: string;
@@ -55,6 +60,10 @@ export function CloudinaryThumbnailPicker({
   onChange: (publicId: string) => void;
   onBlur: (publicId: string) => void;
   onError: (message?: string) => void;
+  multiple?: boolean;
+  onSelectAssets?: (publicIds: string[]) => void;
+  insertCaption?: string;
+  previewClassName?: string;
 }) {
   const [opening, setOpening] = useState(false);
   const [loadError, setLoadError] = useState<string>();
@@ -74,8 +83,8 @@ export function CloudinaryThumbnailPicker({
     }
     setPreviewState("loading");
     const image = new Image();
-    image.onload = () => setPreviewState("loaded");
-    image.onerror = () => setPreviewState("missing");
+    image.onload = () => { setPreviewState("loaded"); onError(); };
+    image.onerror = () => { setPreviewState("missing"); onError("No Cloudinary asset found."); };
     image.src = thumbnailUrl(nextId);
   }
 
@@ -97,18 +106,20 @@ export function CloudinaryThumbnailPicker({
         {
           cloud_name: cloudName,
           ...(apiKey ? { api_key: apiKey } : {}),
-          multiple: false,
-          insert_caption: "Use as thumbnail",
+          multiple,
+          insert_caption: insertCaption,
           folder: { path: "", resource_type: "image" },
         },
         {
           insertHandler: (data) => {
-            const asset = data.assets?.find((item) => item.resource_type === "image") ?? data.assets?.[0];
-            if (asset?.public_id) {
-              selectedId.current = asset.public_id;
+            const publicIds = (data.assets ?? []).filter((item) => item.resource_type === "image" || !item.resource_type).flatMap((item) => item.public_id ? [item.public_id] : []);
+            const asset = publicIds[0];
+            if (asset) {
+              selectedId.current = asset;
               onError();
-              onChange(asset.public_id);
-              commitPreview(asset.public_id);
+              onChange(asset);
+              onSelectAssets?.(publicIds);
+              commitPreview(asset);
             }
           },
         },
@@ -126,22 +137,23 @@ export function CloudinaryThumbnailPicker({
 
   const message = error ?? loadError;
   return (
-    <div className="cloudinary-thumbnail-field">
-      <div className={`thumbnail-picker${message ? " has-error" : ""}`}>
+    <div className="grid gap-3">
+      <div className={previewClassName}>
         {previewId && previewState === "loaded" ? (
           <img
-            className="thumbnail-preview"
+            className="block aspect-video w-full rounded-[.45rem] border border-[#dfe2e5] bg-[#f1f2f3] object-contain"
             src={thumbnailUrl(previewId)}
             alt={`Cloudinary thumbnail: ${previewId}`}
           />
         ) : previewId ? (
-          <div className="thumbnail-preview thumbnail-preview-missing">
-            {previewState === "missing" && <span className="thumbnail-preview-message">No Cloudinary asset found.</span>}
+          <div className="grid aspect-video w-full place-items-center rounded-[.45rem] border border-[#dfe2e5] bg-[#f1f2f3] p-4 text-center">
+            {previewState === "missing" && <span className="text-[.78rem] leading-[1.4] font-normal text-[#71808a]/70">No Cloudinary asset found.</span>}
           </div>
         ) : null}
       </div>
-      <div className="thumbnail-controls">
+      <div className="flex items-center gap-3">
         <input
+          className={`${input} flex-1`}
           value={value}
           placeholder="image_public_id"
           aria-invalid={Boolean(error)}
@@ -153,11 +165,11 @@ export function CloudinaryThumbnailPicker({
             onBlur(event.target.value);
           }}
         />
-        <button type="button" className="media-library-button" disabled={disabled || opening} onClick={openLibrary}>
+        <button type="button" className="shrink-0 rounded-[.45rem] border border-[#dfe2e5] bg-white px-3 py-[.65rem] font-inherit text-[#394a54] hover:bg-transparent disabled:cursor-not-allowed disabled:opacity-55" disabled={disabled || opening} onClick={openLibrary}>
           {opening ? "Opening Media Library…" : "Choose from Cloudinary"}
         </button>
       </div>
-      {message && <small className="field-error" id="thumbnail-error">{message}</small>}
+      {message && <small className={fieldError} id="thumbnail-error">{message}</small>}
     </div>
   );
 }

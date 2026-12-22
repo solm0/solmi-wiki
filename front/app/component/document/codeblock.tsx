@@ -1,5 +1,4 @@
 import { CodeBlockNode, FormattedText, ParagraphNode } from "@/app/lib/type";
-import { pretendard } from "@/app/lib/localfont";
 import highlighter from "@/app/lib/code-highlighter";
 
 export default function CodeBlock({
@@ -7,13 +6,10 @@ export default function CodeBlock({
 }: {
   codeblock: CodeBlockNode;
 }) {
-  const caption = (codeblock.children?.filter(ch => ch.type === 'component-inline-prop')?.[0].children?.[0] as FormattedText)?.text;
   const code = codeblock.children?.filter(ch => ch.type === 'component-block-prop')?.[0].children as ParagraphNode[];
 
   return (
     <figure className="flex flex-col gap-1 py-3">
-      {caption && <figcaption className={`${pretendard.className} text-sm text-text-700`}>{caption}</figcaption>}
-
       <pre className="h-auto bg-button-100 text-sm rounded-sm font-mono p-4 selection:bg-background! overflow-x-auto flex flex-col   leading-[1.7em]">
         {code.map((child, idx) => (
           <code

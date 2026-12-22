@@ -100,6 +100,7 @@ const editableNodeTypes = new Set([
   "text",
   "codeBlock",
   "quote",
+  "quoteAttribution",
   "notice",
   "carousel",
   "embed",
@@ -110,7 +111,7 @@ const editableNodeTypes = new Set([
 ]);
 const blockNodeTypes = new Set([
   "paragraph", "heading", "bulletList", "orderedList", "listItem", "blockquote", "horizontalRule",
-  "codeBlock", "quote", "notice", "carousel", "embed", "componentPreview", "place", "layout", "layoutArea",
+  "codeBlock", "quote", "quoteAttribution", "notice", "carousel", "embed", "componentPreview", "place", "layout", "layoutArea",
 ]);
 const editableMarks = new Set([
   "bold",
@@ -177,9 +178,13 @@ function editableDocument(value: DocumentValue) {
     if (!editableNodeTypes.has(node?.type)) return null;
     if (node.type === "text" && typeof node.text !== "string") return null;
     if (node.type === "text" && node.text.length === 0) return null;
-    const content = Array.isArray(node.content)
+    let content = Array.isArray(node.content)
       ? node.content.map(clean).filter(Boolean)
       : undefined;
+    if (node.type === "quote") {
+      const attribution = content?.find((child: any) => child.type === "quoteAttribution");
+      if (!attribution) (content ??= []).push({ type: "quoteAttribution", content: node.attrs?.attribution ? [{ type: "text", text: String(node.attrs.attribution) }] : [] });
+    }
     const marks = Array.isArray(node.marks)
       ? node.marks.filter((mark: any) => editableMarks.has(mark.type))
       : undefined;
@@ -195,8 +200,10 @@ function editableDocument(value: DocumentValue) {
             ? { blockId: preservedBlockId, start: node.attrs?.start ?? 1 }
             : ["bulletList", "listItem", "blockquote", "horizontalRule"].includes(node.type)
               ? { blockId: preservedBlockId }
-            : ["codeBlock", "quote", "notice", "carousel", "embed", "componentPreview", "place", "layout", "layoutArea"].includes(node.type)
+            : ["codeBlock", "notice", "carousel", "embed", "componentPreview", "place", "layout", "layoutArea"].includes(node.type)
               ? { ...node.attrs, blockId: preservedBlockId }
+              : node.type === "quote"
+                ? { blockId: preservedBlockId }
               : undefined;
     return {
       type: node.type,
@@ -543,7 +550,7 @@ export function ContentEditor({
   };
   const insertBlock = (type: "codeBlock" | "quote" | "notice" | "carousel" | "embed" | "componentPreview" | "place" | "layout") => {
     const content = type === "codeBlock" ? { type, attrs: { blockId: crypto.randomUUID() } }
-      : type === "quote" ? { type, attrs: { blockId: crypto.randomUUID(), attribution: "" }, content: [{ type: "paragraph" }] }
+      : type === "quote" ? { type, attrs: { blockId: crypto.randomUUID() }, content: [{ type: "paragraph" }, { type: "quoteAttribution" }] }
       : type === "notice" ? { type, attrs: { blockId: crypto.randomUUID(), intent: "info" }, content: [{ type: "paragraph" }] }
       : type === "carousel" ? { type, attrs: { blockId: crypto.randomUUID(), items: [] } }
       : type === "embed" ? { type, attrs: { blockId: crypto.randomUUID(), src: "", aspectRatio: "video" } }

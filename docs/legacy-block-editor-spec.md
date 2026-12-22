@@ -76,19 +76,18 @@ Used for an unconverted or unsupported legacy node.
 **Stored data**
 
 ```ts
-{ type: 'codeBlock', attrs: { blockId, caption?: string, language?: string }, content: [...] }
+{ type: 'codeBlock', attrs: { blockId }, content: [...] }
 ```
 
 **Editor UI**
 
-- Caption input, optional language selector, monospaced editable code area.
+- Monospaced editable code area.
 - Tab inserts indentation; Escape returns focus to the editor.
 - Copy code action is non-destructive.
-- Preview applies syntax highlighting only after a language is selected.
 
 **Migration**
 
-- Preserve Keystone `caption` inline child and `code` block child.
+- Discard the Keystone `caption` inline child and preserve the `code` block child.
 - Unknown formatting inside code is retained as plain text with a warning.
 
 ### `QuoteBlockNode`
@@ -96,13 +95,13 @@ Used for an unconverted or unsupported legacy node.
 **Stored data**
 
 ```ts
-{ type: 'quote', attrs: { blockId }, content: [...], attribution: [...] }
+{ type: 'quote', attrs: { blockId }, content: [..., { type: 'quoteAttribution', content: [...] }] }
 ```
 
 **Editor UI**
 
-- Main quote rich-text area and a separate attribution field.
-- Compact preview shows the left rule, quote, and em dash attribution.
+- Main quote rich-text area followed by an editable attribution line.
+- Empty attribution is shown as a muted placeholder.
 - Empty attribution is valid.
 
 ### `NoticeBlockNode`

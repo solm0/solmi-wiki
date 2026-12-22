@@ -103,10 +103,11 @@ function componentNode(node: LegacyNode, index: number): EditorNode | null {
   const children = node.children ?? [];
   const id = blockId(index);
   if (component === "codeBlock") {
-    return { type: "codeBlock", attrs: { blockId: id, caption: textFrom(children[0]), language: String(node.props?.language ?? "") }, content: [{ type: "text", text: textFrom(children[1]) }] };
+    return { type: "codeBlock", attrs: { blockId: id }, content: [{ type: "text", text: textFrom(children[1]) }] };
   }
   if (component === "quote") {
-    return { type: "quote", attrs: { blockId: id, attribution: textFrom(children[1]) }, content: blockChildren(children[0]?.children, index, "quote") };
+    const attribution = textFrom(children[1]);
+    return { type: "quote", attrs: { blockId: id }, content: [...blockChildren(children[0]?.children, index, "quote"), { type: "quoteAttribution", content: attribution ? [{ type: "text", text: attribution }] : [] }] };
   }
   if (component === "notice") {
     const intent = node.props?.intent;

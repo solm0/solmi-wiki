@@ -5,6 +5,8 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import { ArrowUpRight, GripVertical, Link2Off, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { IconButton } from "./icon-button";
+import { field, fieldError, input, optionList } from "./ui";
 
 type PostOption = { id: string; label: string };
 
@@ -14,8 +16,8 @@ function SortableChild({ child, onOpen, onDetach }: { child: PostOption; onOpen:
     <button ref={setActivatorNodeRef} type="button" className="sortable-child-handle" aria-label={`Reorder ${child.label}`} {...listeners}><GripVertical size={17} aria-hidden="true" /></button>
     <span title={child.label}>{child.label}</span>
     <div className="sortable-child-actions">
-      <button type="button" className="icon-button" aria-label={`Open ${child.label}`} onClick={onOpen}><ArrowUpRight size={16} aria-hidden="true" /></button>
-      <button type="button" className="icon-button" aria-label={`Detach ${child.label}`} onClick={onDetach}><Link2Off size={16} aria-hidden="true" /></button>
+      <IconButton aria-label={`Open ${child.label}`} onClick={onOpen}><ArrowUpRight size={16} aria-hidden="true" /></IconButton>
+      <IconButton aria-label={`Detach ${child.label}`} onClick={onDetach}><Link2Off size={16} aria-hidden="true" /></IconButton>
     </div>
   </li>;
 }
@@ -62,16 +64,16 @@ export function PostChildrenSortable({ ids, postId, onChange, onNavigate, error 
     setOpen(false);
   };
 
-  return <div className="field post-children" ref={root}>
+  return <div className={`${field} post-children`} ref={root}>
     <span>Children</span>
     <div className="child-picker">
-      <input value={query} placeholder="Search posts to add" onFocus={() => setOpen(true)} onChange={(event) => { setQuery(event.target.value); setOpen(true); }} />
+      <input className={input} value={query} placeholder="Search posts to add" onFocus={() => setOpen(true)} onChange={(event) => { setQuery(event.target.value); setOpen(true); }} />
       <Plus size={16} aria-hidden="true" />
-      {open && <div className="child-picker-options">
+      {open && <div className={`${optionList} inset-x-0 top-[calc(100%+.2rem)]`}>
         {options.filter((option) => option.id !== postId && !ids.includes(option.id)).map((option) => <button type="button" key={option.id} onClick={() => add(option)}>{option.label}</button>)}
       </div>}
     </div>
     {children.length ? <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorder}><SortableContext items={ids} strategy={verticalListSortingStrategy}><ul className="sortable-children">{children.map((child) => <SortableChild key={child.id} child={child} onOpen={() => onNavigate(`/posts/${child.id}`)} onDetach={() => onChange(ids.filter((id) => id !== child.id))} />)}</ul></SortableContext></DndContext> : <p className="relationship-empty">No child posts yet.</p>}
-    {error && <small className="field-error">{error}</small>}
+    {error && <small className={fieldError}>{error}</small>}
   </div>;
 }
