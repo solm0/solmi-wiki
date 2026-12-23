@@ -339,6 +339,20 @@ export function ContentEditor({
     return () => cancelAnimationFrame(frame);
   }, [editor, value]);
   useEffect(() => {
+    if (!editor) return;
+    const createCarouselAtDrop = (event: Event) => {
+      const detail = (event as CustomEvent<{ sourceBlockId?: string; item?: Record<string, unknown>; clientX?: number; clientY?: number }>).detail;
+      if (!detail?.sourceBlockId || !detail.item?.id || detail.clientX === undefined || detail.clientY === undefined) return;
+      const target = document.elementFromPoint(detail.clientX, detail.clientY);
+      if (!target || !editor.view.dom.contains(target) || target.closest(".block-carousel")) return;
+      const position = editor.view.posAtCoords({ left: detail.clientX, top: detail.clientY })?.pos ?? editor.state.selection.from;
+      editor.chain().focus().insertContentAt(position, { type: "carousel", attrs: { blockId: crypto.randomUUID(), items: [detail.item] } }).run();
+      window.dispatchEvent(new CustomEvent("solmi:carousel-media-transfer", { detail: { sourceBlockId: detail.sourceBlockId, item: detail.item } }));
+    };
+    window.addEventListener("solmi:carousel-media-drop", createCarouselAtDrop);
+    return () => window.removeEventListener("solmi:carousel-media-drop", createCarouselAtDrop);
+  }, [editor]);
+  useEffect(() => {
     const scrollArea = contentScrollRef.current;
     if (!scrollArea) return;
     const update = () => setScrollVersion((version) => version + 1);
@@ -799,7 +813,7 @@ export function ContentEditor({
         </div><div className="toolbar-group toolbar-fixed"><div className="toolbar-menu"><button type="button" data-tooltip="text align" aria-label="text align" className={toolbarMenu === "align" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); toggleToolbarMenu("align", event.currentTarget); }} {...toolbarTooltipProps("text align")}><AlignLeft /><ChevronDown className="toolbar-chevron" /></button>{toolbarMenu === "align" && <div className="toolbar-dropdown toolbar-icon-dropdown" style={toolbarMenuPosition ?? undefined}>{button("align left", () => editor.chain().focus().setTextAlign("left").run(), editor.getAttributes("paragraph").textAlign === "left")}{button("align center", () => editor.chain().focus().setTextAlign("center").run(), editor.getAttributes("paragraph").textAlign === "center")}{button("align right", () => editor.chain().focus().setTextAlign("right").run(), editor.getAttributes("paragraph").textAlign === "right")}</div>}</div></div><div className="toolbar-group toolbar-fixed">
         <div className="toolbar-menu"><button type="button" data-tooltip="more" aria-label="more" className={toolbarMenu === "more" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); toggleToolbarMenu("more", event.currentTarget); }} {...toolbarTooltipProps("more")}><Ellipsis /></button>{toolbarMenu === "more" && <div className="toolbar-dropdown" style={toolbarMenuPosition ?? undefined}>{menuItem("Code block", () => insertBlock("codeBlock"))}{menuItem("Place", () => insertBlock("place"))}{menuItem("Quote", () => insertBlock("quote"))}{menuItem("Notice", () => insertBlock("notice"))}{menuItem("Carousel", () => insertBlock("carousel"))}{menuItem("Embed", () => insertBlock("embed"))}{menuItem("Component preview", () => insertBlock("componentPreview"))}{menuItem("Layout", () => insertBlock("layout"))}</div>}</div></div>
       </div>}
-      {headings.length > 0 && <aside className="group/toc absolute right-4 top-16 z-11" aria-label="Table of contents"><div className="flex flex-col items-end gap-3 rounded-[.35rem] bg-white/80 p-1 backdrop-blur-sm group-hover/toc:hidden">{headings.map((heading) => <button key={heading.id} type="button" aria-label={heading.label} onClick={() => goToHeading(heading)} className={`h-0.5 rounded-full transition-colors duration-200 ${heading.level === 2 ? "w-5" : heading.level === 3 ? "mr-2 w-3" : "mr-4 w-2"} ${activeHeading === heading.id ? "bg-[#057249]" : "bg-[#dfe2e5]"}`} />)}</div><div className="hidden group-hover/toc:block"><ComboboxDropdown className="!static !mt-0 w-56 shadow-[0_12px_30px_#1d29391c]" options={headings.map((heading) => ({ id: heading.id, label: heading.label, detail: `H${heading.level}` }))} onChange={(id) => { const heading = headings.find((item) => item.id === id); if (heading) goToHeading(heading); }} /></div></aside>}
+      {expanded && headings.length > 0 && <aside className="group/toc absolute right-4 top-16 z-11" aria-label="Table of contents"><div className="flex flex-col items-end gap-3 rounded-[.35rem] bg-white/80 p-1 backdrop-blur-sm group-hover/toc:hidden">{headings.map((heading) => <button key={heading.id} type="button" aria-label={heading.label} onClick={() => goToHeading(heading)} className={`h-0.5 rounded-full transition-colors duration-200 ${heading.level === 2 ? "w-5" : heading.level === 3 ? "mr-2 w-3" : "mr-4 w-2"} ${activeHeading === heading.id ? "bg-[#057249]" : "bg-[#dfe2e5]"}`} />)}</div><div className="hidden group-hover/toc:block"><ComboboxDropdown className="!static !mt-0 w-56 shadow-[0_12px_30px_#1d29391c]" options={headings.map((heading) => ({ id: heading.id, label: heading.label, detail: `H${heading.level}` }))} onChange={(id) => { const heading = headings.find((item) => item.id === id); if (heading) goToHeading(heading); }} /></div></aside>}
       <div className="content-scroll-area" ref={contentScrollRef} data-scroll-version={scrollVersion}>
         <EditorContent
           editor={editor}
@@ -810,6 +824,20 @@ export function ContentEditor({
             if (!first) return;
             event.preventDefault();
             insertBlock(first);
+          }}
+          onDrop={(event) => {
+            const target = event.target as HTMLElement;
+            if (target.closest(".block-carousel")) return;
+            try {
+              const transfer = JSON.parse(event.dataTransfer.getData("application/x-solmi-carousel-media")) as { sourceBlockId?: string; item?: Record<string, unknown> };
+              if (!transfer.sourceBlockId || !transfer.item?.id) return;
+              event.preventDefault();
+              const position = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? editor.state.selection.from;
+              editor.chain().focus().insertContentAt(position, { type: "carousel", attrs: { blockId: crypto.randomUUID(), items: [transfer.item] } }).run();
+              window.dispatchEvent(new CustomEvent("solmi:carousel-media-transfer", { detail: transfer }));
+            } catch {
+              // Not a carousel-media transfer; let TipTap handle its normal drop.
+            }
           }}
           onClick={(event) => {
             const target = event.target as HTMLElement;

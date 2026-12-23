@@ -18,6 +18,11 @@ import type { PlaceOccurrence } from "../lib/zustand/usePlaceList";
 import { useEffect } from "react";
 import CmpPreview from "./document/CmpPreview";
 
+function legacyPlaceBlockId(document: RichTextNode, fallback?: string) {
+  const blockId = (document as { props?: { blockId?: unknown } }).props?.blockId;
+  return typeof blockId === "string" ? blockId : fallback;
+}
+
 function ContentItem({
   document, idx,
   placesData, occurrence,
@@ -60,6 +65,9 @@ function ContentItem({
       return (
         <LayoutBlock layout={document} muteMedia={muteMedia} occurrences={placesData} />
       )
+    case 'place':
+      if (!document.attrs?.placeId || !document.attrs.blockId) return null;
+      return <PlacePlaceholder blockId={document.attrs.blockId} placeId={document.attrs.placeId} places={placesData} />;
     case 'component-block':
       switch (document.component) {
         case 'internalLink': 
@@ -123,7 +131,7 @@ export default function Content({
       {post?.map((document, idx) => {
         const legacyPlaceId = document.type === "component-block" && document.component === "place" ? document.children?.[0]?.children?.[0]?.text : undefined;
         const placeId = document.type === "place" ? document.attrs?.placeId ?? undefined : legacyPlaceId;
-        const blockId = document.type === "place" ? document.attrs?.blockId : legacyPlaceId;
+        const blockId = document.type === "place" ? document.attrs?.blockId : legacyPlaceBlockId(document, legacyPlaceId);
         const occurrence = placeId && blockId ? occurrences.find((item) => item.blockId === blockId) : undefined;
 
         return (
@@ -157,7 +165,7 @@ function collectOccurrences(post: RichTextNode[] | undefined, places: Place[] | 
     }
     const legacyPlaceId = document.type === "component-block" && document.component === "place" ? document.children?.[0]?.children?.[0]?.text : undefined;
     const placeId = document.type === "place" ? document.attrs?.placeId ?? undefined : legacyPlaceId;
-    const blockId = document.type === "place" ? document.attrs?.blockId : legacyPlaceId;
+    const blockId = document.type === "place" ? document.attrs?.blockId : legacyPlaceBlockId(document, legacyPlaceId);
     const place = placeId ? places?.find((item) => item.id === placeId) : undefined;
     if (place && typeof placeId === "string" && typeof blockId === "string") result.push({ ...place, placeId, blockId });
   }

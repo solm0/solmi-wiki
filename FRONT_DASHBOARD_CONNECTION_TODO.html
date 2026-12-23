@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Front ↔ Dashboard 연결 계획</title>
+    <style>
+      :root { color-scheme: light dark; font-family: Inter, Pretendard, system-ui, sans-serif; }
+      body { max-width: 880px; margin: 0 auto; padding: 48px 24px 80px; line-height: 1.6; background: Canvas; color: CanvasText; }
+      h1 { line-height: 1.2; margin-bottom: 8px; }
+      h2 { margin-top: 44px; border-bottom: 1px solid color-mix(in srgb, CanvasText 18%, transparent); padding-bottom: 8px; }
+      .summary { color: color-mix(in srgb, CanvasText 68%, Canvas); }
+      .decision { border-left: 4px solid #07965d; padding: 12px 16px; background: color-mix(in srgb, #07965d 9%, Canvas); border-radius: 0 8px 8px 0; }
+      ul { padding: 0; list-style: none; }
+      li { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0; }
+      input { width: 1.15rem; height: 1.15rem; flex: 0 0 auto; margin-top: .35rem; accent-color: #07965d; }
+      label { cursor: pointer; }
+      .done label { text-decoration: line-through; opacity: .6; }
+      code { padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, CanvasText 10%, Canvas); }
+      footer { margin-top: 48px; color: color-mix(in srgb, CanvasText 62%, Canvas); font-size: .9rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Front ↔ Dashboard 연결</h1>
+    <p class="summary">오늘의 목표: Dashboard에서 저장한 v1/v2 혼재 콘텐츠가 export를 거쳐 front 개발 서버와 Vercel 배포본에 동일하게 반영되도록 만든다.</p>
+
+    <h2>구현 전에 확정할 것</h2>
+    <div class="decision">
+      <strong>권장 기본안</strong><br />
+      Dashboard DB → 정적 public data export → front의 개발/운영 공통 data loader → front build → Vercel prebuilt deploy. 개발 중에는 export watcher를 사용한다.
+    </div>
+    <ul>
+      <li><input id="decision-db" type="checkbox" checked /><label for="decision-db">Dashboard DB에서 바로 시작한다. 운영 DB publish는 변환 감사와 백업을 마친 뒤 별도 보호 절차로 연다.</label></li>
+      <li><input id="decision-source" type="checkbox" checked /><label for="decision-source">front의 새 단일 데이터 소스는 dashboard export 산출물로 한다. Dashboard HTTP API 또는 front의 DB 직접 조회는 사용하지 않는다.</label></li>
+      <li><input id="decision-dev" type="checkbox" checked /><label for="decision-dev">개발 즉시 반영은 export watcher 방식으로 한다. 저장 뒤 변경된 post와 필요한 인덱스만 다시 export한다.</label></li>
+      <li><input id="decision-compat" type="checkbox" /><label for="decision-compat">v2 문서는 새 public renderer로, v1 문서는 기존 renderer로 렌더한다. legacy component는 기존 표시를 유지한다.</label></li>
+      <li><input id="decision-url" type="checkbox" /><label for="decision-url">공개 post URL은 현재처럼 post ID를 유지한다. 이번 작업에서는 slug URL 전환을 하지 않는다.</label></li>
+    </ul>
+
+    <h2>오늘의 작업</h2>
+    <p class="summary">제약: 기존 front UI 컴포넌트의 마크업, 스타일, 동작은 변경하지 않는다. 데이터 loader, 타입 어댑터, 페이지의 데이터 주입과 렌더링 분기만 수정한다.</p>
+    <ul>
+      <li><input id="data-contract" type="checkbox" /><label for="data-contract">공개 post JSON 계약을 확정한다: 공통 메타데이터, <code>contentVersion</code>, 본문, places, 관계 데이터.</label></li>
+      <li><input id="export" type="checkbox" /><label for="export">dashboard export를 public data의 유일한 생성기로 보완한다. v2 우선, v1 fallback, post별 파일과 목록/graph/map 인덱스를 생성한다.</label></li>
+      <li><input id="loader" type="checkbox" /><label for="loader">front에 정적 public data loader를 만든다. GraphQL 직접 조회를 이 loader로 교체한다.</label></li>
+      <li><input id="renderer" type="checkbox" /><label for="renderer">v2 public renderer를 추가하고, 본문 페이지에서 v1/v2를 안전하게 분기한다.</label></li>
+      <li><input id="surfaces" type="checkbox" /><label for="surfaces">타임라인, 본문, works, map, graph, inspector/search가 모두 export 산출물을 읽게 전환한다.</label></li>
+      <li><input id="watcher" type="checkbox" /><label for="watcher">dashboard 저장 후 front dev에서 즉시 확인할 수 있도록 export watcher 또는 개발 저장 훅을 추가한다.</label></li>
+      <li><input id="publish" type="checkbox" /><label for="publish">하나의 publish 명령으로 export → front build → Vercel prebuilt deploy를 연결하고 Launcher도 이를 실행하게 한다.</label></li>
+      <li><input id="verify" type="checkbox" /><label for="verify">v1 post, v2 post, internal link, place, footnote, legacy block을 로컬 build와 배포 전 검증한다.</label></li>
+    </ul>
+
+    <h2>이번 범위 밖</h2>
+    <ul>
+      <li><input id="later-media" type="checkbox" /><label for="later-media">로컬 이미지 라이브러리, 사용 이미지 수집, webp 생성, Cloudinary 이전</label></li>
+      <li><input id="later-search" type="checkbox" /><label for="later-search">Pagefind 검색 인덱스와 제목 우선/본문 snippet 검색 UI</label></li>
+      <li><input id="later-agent" type="checkbox" /><label for="later-agent">문서 정규화 인덱스를 사용하는 로컬 학습 에이전트</label></li>
+    </ul>
+
+    <footer>체크 상태는 이 브라우저의 localStorage에 저장됩니다.</footer>
+    <script>
+      const key = 'solmi-wiki-front-dashboard-todo';
+      const saved = JSON.parse(localStorage.getItem(key) || '{}');
+      document.querySelectorAll('input[type="checkbox"]').forEach((input) => {
+        input.checked = Object.hasOwn(saved, input.id) ? Boolean(saved[input.id]) : input.checked;
+        input.closest('li').classList.toggle('done', input.checked);
+        input.addEventListener('change', () => {
+          saved[input.id] = input.checked;
+          localStorage.setItem(key, JSON.stringify(saved));
+          input.closest('li').classList.toggle('done', input.checked);
+        });
+      });
+    </script>
+  </body>
+</html>

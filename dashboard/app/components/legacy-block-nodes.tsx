@@ -31,6 +31,19 @@ type MediaItem = {
   fit: "ver" | "hor";
   isGif: boolean;
 };
+type CarouselTransfer = { sourceBlockId: string; item: MediaItem; targetBlockId?: string };
+const carouselMediaMime = "application/x-solmi-carousel-media";
+const carouselTransferEvent = "solmi:carousel-media-transfer";
+const carouselDropEvent = "solmi:carousel-media-drop";
+
+function readCarouselTransfer(dataTransfer: DataTransfer): CarouselTransfer | null {
+  try {
+    const value = JSON.parse(dataTransfer.getData(carouselMediaMime)) as CarouselTransfer;
+    return value?.sourceBlockId && value.item?.id ? value : null;
+  } catch {
+    return null;
+  }
+}
 
 const intents = ["info", "warning", "error", "success"] as const;
 const aspectRatios = ["video", "wide", "square"] as const;
@@ -83,7 +96,7 @@ function ComponentFrame({ children, bare = false, ...props }: ViewProps & { chil
   const label = labelFor(props.node);
   const onFramePointerDown = (event: React.MouseEvent<HTMLElement>) => {
     if (event.shiftKey) return;
-    if (isControl(event.target)) { event.stopPropagation(); clearComponentSelection(props); return; }
+    if (isControl(event.target)) { event.stopPropagation(); return; }
     event.preventDefault();
     selectComponent(props);
   };
@@ -124,7 +137,8 @@ function NoticeView(props: ViewProps) {
 function cloudinaryPreview(item: MediaItem) {
   if (!item.imageSrc) return "";
   if (/^https?:\/\//.test(item.imageSrc)) return item.imageSrc;
-  return `https://res.cloudinary.com/dpqjfptr6/${item.type === "audio" ? "video" : item.type}/upload/f_auto,q_auto,w_400/${item.imageSrc}${item.isGif ? ".gif" : ".jpg"}`;
+  const transforms = item.isGif ? "q_auto,w_400" : "f_auto,q_auto,w_400";
+  return `https://res.cloudinary.com/dpqjfptr6/${item.type === "audio" ? "video" : item.type}/upload/${transforms}/${item.imageSrc}${item.isGif ? ".gif" : ".jpg"}`;
 }
 const emptyMedia = (): MediaItem => ({ id: crypto.randomUUID(), alt: "", imageSrc: "", type: "image", fit: "ver", isGif: false });
 
@@ -147,9 +161,9 @@ function CarouselMediaModal({ item, onClose, onSave }: { item?: MediaItem; onClo
   </ContentModal>;
 }
 
-function CarouselThumb({ item, active, onSelect, onEdit }: { item: MediaItem; active: boolean; onSelect: () => void; onEdit: () => void }) {
+function CarouselThumb({ item, active, dragging, onSelect, onEdit }: { item: MediaItem; active: boolean; dragging: boolean; onSelect: () => void; onEdit: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: item.id });
-  return <div ref={setNodeRef} className="group relative aspect-[4/3] h-16 shrink-0 overflow-hidden rounded-[.35rem] bg-[#eef0f2]" style={{ transform: CSS.Transform.toString(transform), transition }} onMouseDown={(event) => event.stopPropagation()} {...attributes} {...listeners}><button type="button" className="size-full" aria-label={`Preview ${item.alt || "media"}`} onClick={onSelect}><img className={`size-full object-cover transition-opacity ${active ? "opacity-100" : "opacity-70 group-hover:opacity-40"}`} src={cloudinaryPreview(item)} alt="" /></button><IconButton className="pointer-events-none invisible absolute right-1 top-1 z-1 size-6 bg-white/90 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100" aria-label={`Edit ${item.alt || "media"}`} onMouseDown={(event) => event.stopPropagation()} onClick={onEdit}><Pencil size={14} /></IconButton></div>;
+  return <div ref={setNodeRef} className={`group relative aspect-[4/3] h-16 shrink-0 overflow-hidden rounded-[.35rem] bg-[#eef0f2] ${dragging ? "opacity-0" : ""}`} style={{ transform: CSS.Transform.toString(transform), transition }} onMouseDown={(event) => event.stopPropagation()} {...attributes} {...listeners}><button type="button" className="size-full" aria-label={`Preview ${item.alt || "media"}`} onClick={onSelect}><img className={`size-full object-cover transition-opacity ${active ? "opacity-100" : "opacity-70 group-hover:opacity-40"}`} src={cloudinaryPreview(item)} alt="" /></button><IconButton className="pointer-events-none invisible absolute right-1 top-1 z-1 size-6 bg-white/90 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100" aria-label={`Edit ${item.alt || "media"}`} onMouseDown={(event) => event.stopPropagation()} onClick={onEdit}><Pencil size={14} /></IconButton></div>;
 }
 
 function CarouselView(props: ViewProps) {
@@ -157,9 +171,11 @@ function CarouselView(props: ViewProps) {
   const [activeId, setActiveId] = useState<string | undefined>(items[0]?.id);
   const [editingId, setEditingId] = useState<string | "new" | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   const activeIndex = Math.max(0, items.findIndex((item) => item.id === activeId));
   const active = items[activeIndex];
+  const blockId = String(props.node.attrs.blockId ?? "");
   const update = (next: MediaItem[]) => { props.updateAttributes({ items: next }); if (!next.some((item) => item.id === activeId)) setActiveId(next[0]?.id); };
   const save = (next: MediaItem, additionalPublicIds: string[]) => {
     if (!next.id) { update(items.filter((item) => item.id !== activeId)); setEditingId(null); return; }
@@ -168,17 +184,54 @@ function CarouselView(props: ViewProps) {
     const result = exists ? items.map((item) => item.id === next.id ? next : item) : [...items, next];
     update([...result, ...additions]); setActiveId(next.id); setEditingId(null);
   };
-  const reorder = ({ active, over }: DragEndEvent) => { if (!over || active.id === over.id) return; const oldIndex = items.findIndex((item) => item.id === active.id); const newIndex = items.findIndex((item) => item.id === over.id); if (oldIndex >= 0 && newIndex >= 0) update(arrayMove(items, oldIndex, newIndex)); };
-  return <><ComponentFrame bare {...props}>
+  const clearDrag = () => { setDraggingId(null); document.body.classList.remove("carousel-copy-cursor"); };
+  const pointFor = (active: { rect: { current: { initial: { left: number; top: number; width: number; height: number } | null } } }, delta: { x: number; y: number }) => {
+    const rect = active.rect.current.initial;
+    return rect ? { x: rect.left + rect.width / 2 + delta.x, y: rect.top + rect.height / 2 + delta.y } : null;
+  };
+  const updateDropCursor = (active: { rect: { current: { initial: { left: number; top: number; width: number; height: number } | null } } }, delta: { x: number; y: number }) => {
+    const point = pointFor(active, delta);
+    const targetId = point ? document.elementFromPoint(point.x, point.y)?.closest<HTMLElement>("[data-carousel-id]")?.dataset.carouselId : blockId;
+    document.body.classList.toggle("carousel-copy-cursor", Boolean(point && targetId !== blockId));
+  };
+  const reorder = ({ active, over, delta }: DragEndEvent) => {
+    const item = items.find((current) => current.id === active.id);
+    const point = pointFor(active, delta);
+    const target = point ? document.elementFromPoint(point.x, point.y) : null;
+    const targetId = target?.closest<HTMLElement>("[data-carousel-id]")?.dataset.carouselId;
+    clearDrag();
+    if (!item) return;
+    if (targetId && targetId !== blockId) {
+      dispatchEvent(new CustomEvent<CarouselTransfer>(carouselTransferEvent, { detail: { sourceBlockId: blockId, item, targetBlockId: targetId } }));
+      return;
+    }
+    if (!targetId && point) {
+      dispatchEvent(new CustomEvent(carouselDropEvent, { detail: { sourceBlockId: blockId, item, clientX: point.x, clientY: point.y } }));
+      return;
+    }
+    if (!over || active.id === over.id) return;
+    const oldIndex = items.findIndex((current) => current.id === active.id); const newIndex = items.findIndex((current) => current.id === over.id); if (oldIndex >= 0 && newIndex >= 0) update(arrayMove(items, oldIndex, newIndex));
+  };
+  useEffect(() => {
+    const transfer = (event: Event) => {
+      const detail = (event as CustomEvent<CarouselTransfer>).detail;
+      if (!detail || detail.sourceBlockId === detail.targetBlockId) return;
+      if (detail.sourceBlockId === blockId) update(items.filter((item) => item.id !== detail.item.id));
+      if (detail.targetBlockId === blockId && !items.some((item) => item.id === detail.item.id)) update([...items, detail.item]);
+    };
+    addEventListener(carouselTransferEvent, transfer);
+    return () => removeEventListener(carouselTransferEvent, transfer);
+  }, [blockId, items]);
+  return <><ComponentFrame bare {...props}><div data-carousel-id={blockId} className="min-w-0">
     <div className="relative grid aspect-video w-full min-w-0 min-h-0 place-items-center overflow-hidden rounded-[.45rem] bg-[#f1f2f3]">
-      {active?.imageSrc ? <img className="size-full object-contain" src={cloudinaryPreview(active)} alt={active.alt} /> : <span className="text-sm text-[#71808a]">Add media to start this carousel.</span>}
+      {active?.imageSrc ? <img className="absolute inset-0 block size-full max-h-full max-w-full object-contain" src={cloudinaryPreview(active)} alt={active.alt} /> : <span className="text-sm text-[#71808a]">Add media to start this carousel.</span>}
       {activeIndex > 0 && <IconButton className="absolute left-3 top-1/2 -translate-y-1/2 bg-white/90 shadow" aria-label="Previous media" onMouseDown={(event) => event.stopPropagation()} onClick={() => setActiveId(items[activeIndex - 1].id)}><ChevronLeft size={18} /></IconButton>}
       {activeIndex < items.length - 1 && <IconButton className="absolute right-3 top-1/2 -translate-y-1/2 bg-white/90 shadow" aria-label="Next media" onMouseDown={(event) => event.stopPropagation()} onClick={() => setActiveId(items[activeIndex + 1].id)}><ChevronRight size={18} /></IconButton>}
     </div>
-    <div className="relative h-20 min-w-0">
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorder}><SortableContext items={items.map((item) => item.id)} strategy={horizontalListSortingStrategy}><div className="flex h-20 gap-2 overflow-x-auto pb-1 pr-44">{items.map((item) => <CarouselThumb key={item.id} item={item} active={item.id === activeId} onSelect={() => setActiveId(item.id)} onEdit={() => { setActiveId(item.id); setEditingId(item.id); }} />)}<button type="button" className="grid aspect-[4/3] h-16 shrink-0 place-items-center rounded-[.35rem] bg-[#eef0f2] text-[#71808a] hover:bg-[#dfe2e5]" aria-label="Add media" onMouseDown={(event) => event.stopPropagation()} onClick={() => setEditingId("new")}><Plus size={20} /></button></div></SortableContext></DndContext>
+    <div className="relative h-18 pt-2 min-w-0">
+      <DndContext sensors={sensors} autoScroll={false} collisionDetection={closestCenter} onDragStart={({ active }) => setDraggingId(String(active.id))} onDragMove={({ active, delta }) => updateDropCursor(active, delta)} onDragCancel={clearDrag} onDragEnd={reorder}><SortableContext items={items.map((item) => item.id)} strategy={horizontalListSortingStrategy}><div className="flex h-20 gap-2 overflow-x-auto pb-1 pr-44">{items.map((item) => <CarouselThumb key={item.id} item={item} active={item.id === activeId} dragging={draggingId === item.id} onSelect={() => setActiveId(item.id)} onEdit={() => { setActiveId(item.id); setEditingId(item.id); }} />)}<button type="button" className="grid aspect-[4/3] h-16 shrink-0 place-items-center rounded-[.35rem] bg-[#eef0f2] text-[#71808a] hover:bg-[#dfe2e5]" aria-label="Add media" onMouseDown={(event) => event.stopPropagation()} onClick={() => setEditingId("new")}><Plus size={20} /></button></div></SortableContext></DndContext>
       <button type="button" className={`${button} absolute right-0 bottom-1 w-auto whitespace-nowrap`} onMouseDown={(event) => event.stopPropagation()} onClick={() => setConfirmingDelete(true)}>Delete Carousel</button>
-    </div>
+    </div></div>
   </ComponentFrame>{confirmingDelete && <ConfirmModal label="Delete carousel" title="Delete carousel?" description="This carousel and all of its media references will be removed from the document." onClose={() => setConfirmingDelete(false)} onConfirm={() => props.deleteNode()} />}{editingId && <CarouselMediaModal item={editingId === "new" ? undefined : items.find((item) => item.id === editingId)} onClose={() => setEditingId(null)} onSave={save} />}</>;
 }
 function isAllowedEmbed(value: string) {
@@ -186,11 +239,11 @@ function isAllowedEmbed(value: string) {
 }
 function EmbedView(props: ViewProps) {
   const src = String(props.node.attrs.src ?? ""); const allowed = isAllowedEmbed(src);
-  return <ComponentFrame {...props}><label className="block-field">Embed URL<input type="url" value={src} onChange={(e) => props.updateAttributes({ src: e.target.value })} /></label><label className="block-field">Title<input value={props.node.attrs.title ?? ""} onChange={(e) => props.updateAttributes({ title: e.target.value })} /></label><div className="block-field">Aspect ratio<BlockDropdown value={props.node.attrs.aspectRatio ?? "video"} options={aspectRatios} onChange={(aspectRatio) => props.updateAttributes({ aspectRatio })} /></div><div className="embed-preview" contentEditable={false}>{allowed ? <iframe title={props.node.attrs.title || "Embed preview"} src={src} sandbox="allow-scripts allow-same-origin" /> : src ? <a href={src} target="_blank" rel="noreferrer">This host cannot be embedded. Open link ↗</a> : "Enter an allowed URL to preview."}</div></ComponentFrame>;
+  return <ComponentFrame {...props}><label className="block-field" contentEditable={false}>Embed URL<input type="url" value={src} onChange={(e) => props.updateAttributes({ src: e.target.value })} /></label><label className="block-field" contentEditable={false}>Title<input value={props.node.attrs.title ?? ""} onChange={(e) => props.updateAttributes({ title: e.target.value })} /></label><div className="block-field" contentEditable={false}>Aspect ratio<BlockDropdown value={props.node.attrs.aspectRatio ?? "video"} options={aspectRatios} onChange={(aspectRatio) => props.updateAttributes({ aspectRatio })} /></div><div className="embed-preview" contentEditable={false}>{allowed ? <iframe title={props.node.attrs.title || "Embed preview"} src={src} sandbox="allow-scripts allow-same-origin" /> : src ? <a href={src} target="_blank" rel="noreferrer">This host cannot be embedded. Open link ↗</a> : "Enter an allowed URL to preview."}</div></ComponentFrame>;
 }
 function ComponentPreviewView(props: ViewProps) {
   const name = String(props.node.attrs.componentName ?? "");
-  return <ComponentFrame {...props}><label className="block-field"><input value={name} placeholder="component-name" onChange={(e) => props.updateAttributes({ componentName: e.target.value })} /></label><div className="component-preview" contentEditable={false}>{name ? <iframe title={`${name} preview`} sandbox="allow-scripts" src={`https://lib-comp-teal.vercel.app/${encodeURIComponent(name)}`} /> : "Select a component to preview."}</div></ComponentFrame>;
+  return <ComponentFrame {...props}><label className="block-field" contentEditable={false}><input value={name} placeholder="component-name" onChange={(e) => props.updateAttributes({ componentName: e.target.value })} /></label><div className="component-preview" contentEditable={false}>{name ? <iframe title={`${name} preview`} sandbox="allow-scripts" src={`https://lib-comp-teal.vercel.app/${encodeURIComponent(name)}`} /> : "Select a component to preview."}</div></ComponentFrame>;
 }
 function LayoutView(props: ViewProps) {
   const columns = (props.node.attrs.columns ?? [1, 1]) as number[];

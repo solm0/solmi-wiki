@@ -48,9 +48,17 @@ export const blockIds = Extension.create({
       appendTransaction: (transactions, _oldState, state) => {
         if (!transactions.some((transaction) => transaction.docChanged)) return null;
         const transaction = state.tr;
+        const seen = new Set<string>();
         state.doc.descendants((node, position) => {
-          if (!blockNodes.has(node.type.name) || node.attrs.blockId) return;
-          transaction.setNodeMarkup(position, undefined, { ...node.attrs, blockId: crypto.randomUUID() });
+          if (!blockNodes.has(node.type.name)) return;
+          const blockId = typeof node.attrs.blockId === "string" ? node.attrs.blockId : "";
+          if (blockId && !seen.has(blockId)) {
+            seen.add(blockId);
+            return;
+          }
+          const nextBlockId = crypto.randomUUID();
+          seen.add(nextBlockId);
+          transaction.setNodeMarkup(position, undefined, { ...node.attrs, blockId: nextBlockId });
         });
         return transaction.docChanged ? transaction : null;
       },

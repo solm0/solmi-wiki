@@ -54,6 +54,21 @@ export function internalLinkTargets(value: unknown): InternalLinkTarget[] {
     if (Array.isArray(node)) return node.forEach(visit);
     if (!node || typeof node !== "object") return;
     const current = node as DocumentNode;
+    // v1 stores internal links as a standalone component block, whereas v2
+    // stores them as an inline mark. Keep both forms in the graph export until
+    // every published document has been migrated.
+    const legacy = current as DocumentNode & {
+      component?: unknown;
+      props?: { post?: { id?: unknown }; targetPostId?: unknown; targetBlockId?: unknown };
+    };
+    if (legacy.type === "component-block" && legacy.component === "internalLink") {
+      const post = legacy.props?.post?.id ?? legacy.props?.targetPostId;
+      const block = legacy.props?.targetBlockId;
+      targets.push({
+        ...(typeof post === "string" && post ? { targetPostId: post } : {}),
+        ...(typeof block === "string" && block ? { targetBlockId: block } : {}),
+      });
+    }
     for (const mark of current.marks ?? []) {
       if (!mark || typeof mark !== "object") continue;
       const candidate = mark as { type?: unknown; attrs?: Record<string, unknown> };

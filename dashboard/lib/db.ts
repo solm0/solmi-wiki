@@ -132,31 +132,35 @@ export async function listCollection(
   const offset = (page - 1) * take;
   if (collection === "posts") {
     const fields: Record<string, string> = {
-      id: '"id"',
-      title: '"title"',
-      status: '"status"',
-      work: '"work"',
-      publishedAt: '"publishedAt"',
-      order: '"order"',
+      id: 'p."id"',
+      title: 'p."title"',
+      status: 'p."status"',
+      work: 'p."work"',
+      publishedAt: 'p."publishedAt"',
+      order: 'p."order"',
     };
     const column = fields[options.field ?? ""] ?? '"title"';
     const sort = fields[options.sort ?? ""] ?? '"publishedAt"';
     const dir = options.dir === "asc" ? "ASC" : "DESC";
-    const clauses = ['"title" ILIKE $1'];
+    const clauses = ['p."title" ILIKE $1'];
     const values: unknown[] = [query];
     if (options.field && options.value) {
-      values.push(
-        options.op === "contains" ? `%${options.value}%` : options.value,
-      );
-      clauses.push(
-        options.op === "contains"
-          ? `${column}::text ILIKE $${values.length}`
-          : `${column}::text = $${values.length}`,
-      );
+      const relation = options.field === "tags" ? "Tag" : options.field === "keywords" ? "Keyword" : options.field === "places" ? "Place" : null;
+      if (relation) {
+        values.push(`%${options.value}%`);
+        const nameMatch = `relation."name" ILIKE $${values.length}`;
+        const relationMatch = relation === "Tag"
+          ? `SELECT 1 FROM "Tag" relation WHERE relation."id" = p."tags" AND ${nameMatch}`
+          : `SELECT 1 FROM "_${relation}_posts" relationMap JOIN "${relation}" relation ON relation."id" = relationMap."A" WHERE relationMap."B" = p."id" AND ${nameMatch}`;
+        clauses.push(`${options.op === "none" ? "NOT " : ""}EXISTS (${relationMatch})`);
+      } else {
+        values.push(options.op === "contains" ? `%${options.value}%` : options.value);
+        clauses.push(options.op === "contains" ? `${column}::text ILIKE $${values.length}` : `${column}::text = $${values.length}`);
+      }
     }
     const where = clauses.join(" AND ");
     const count = await getPool().query<{ count: string }>(
-      `SELECT count(*) FROM "Post" WHERE ${where}`,
+      `SELECT count(*) FROM "Post" p WHERE ${where}`,
       values,
     );
     values.push(take, offset);
@@ -167,7 +171,7 @@ export async function listCollection(
       publishedAt: Date;
       content: unknown;
     }>(
-      `SELECT "id", "title", "status", "publishedAt", "content" FROM "Post" WHERE ${where} ORDER BY ${sort} ${dir}, "id" ASC LIMIT $${values.length - 1} OFFSET $${values.length}`,
+      `SELECT p."id", p."title", p."status", p."publishedAt", p."content" FROM "Post" p WHERE ${where} ORDER BY ${sort} ${dir}, p."id" ASC LIMIT $${values.length - 1} OFFSET $${values.length}`,
       values,
     );
     return {

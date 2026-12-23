@@ -1,26 +1,11 @@
 import type { Metadata } from "next";
-import { gql, GraphQLClient } from "graphql-request";
 import { Suspense } from "react";
 import GenerateChron from "../lib/gererate-chron";
 import BlogLists from "../component/blog-lists";
-import { Post } from "@/app/lib/type";
 import ToolBox from "@/app/component/hyperlink-map/ToolBox";
 import InspectorAwareInset from "../component/layout/InspectorAwareInset";
 import PageScrollContainer from "../component/layout/PageScrollContainer";
-
-const client = new GraphQLClient(process.env.GRAPHQL_API_URL!);
-
-const GET_ALL_POSTS = gql`
-  query {
-    posts {
-      id
-      title
-      status
-      publishedAt
-      tags { name }
-    }
-  }
-`;
+import { loadPublicPosts } from "@/app/lib/public-data";
 
 export const metadata: Metadata = {
   title: "Timeline",
@@ -28,8 +13,7 @@ export const metadata: Metadata = {
 };
 
 export default async function TimelinePage() {
-  const data: {posts: Post[]} = await client.request(GET_ALL_POSTS);
-  const posts = data.posts.filter(post => post.status === 'published');
+  const posts = loadPublicPosts();
   const finalPosts = GenerateChron(posts);
   return (
     <>

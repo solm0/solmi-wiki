@@ -41,12 +41,12 @@ function formatPublicCoordinate(value: string) {
 
 function assertTestDatabase() {
   if (process.env.DASHBOARD_DATABASE_MODE !== 'test') {
-    throw new Error('정적 데이터 내보내기는 테스트 DB에서만 실행할 수 있습니다.');
+    throw new Error('Public data export is limited to the dashboard test database.');
   }
-  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL이 없습니다.');
+  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is missing.');
 }
 
-async function main() {
+export async function exportPublicData() {
   assertTestDatabase();
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const outputRoot = path.resolve(process.cwd(), '../front/public/data-v2');
@@ -173,7 +173,9 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+if (process.argv[1]?.endsWith('export-public-data.ts')) {
+  exportPublicData().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

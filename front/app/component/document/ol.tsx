@@ -1,5 +1,6 @@
 import { OrderedListNode } from "@/app/lib/type"
 import Paragraph from "./paragraph";
+import Ul from "./ul";
 
 export default function Ol({
   ol,
@@ -18,7 +19,9 @@ export default function Ol({
             } else {
               return (
                 <div key={idx} className="pl-7 pt-2">
-                  <Ol ol={ch as OrderedListNode} />
+                  {ch.type === 'unordered-list'
+                    ? <Ul ul={ch} />
+                    : <Ol ol={ch as OrderedListNode} />}
                 </div>
               )
             }

@@ -2,8 +2,9 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { operatorsFor, postFields, type ListField } from "@/lib/list-schema";
+import { operatorsFor, postFields } from "@/lib/list-schema";
 import { button, input, popover, primaryButton } from "./ui";
+import { SingleCombobox, type ComboboxOption } from "./single-combobox";
 
 export function ListControls({
   label,
@@ -30,7 +31,6 @@ export function ListControls({
   const [filterOpen, setFilterOpen] = useState(false),
     [sortOpen, setSortOpen] = useState(false),
     [columnsOpen, setColumnsOpen] = useState(false),
-    [relationOpen, setRelationOpen] = useState(false),
     [options, setOptions] = useState<{ id: string; label: string }[]>([]);
   const root = useRef<HTMLDivElement>(null);
   const [fieldKey, setFieldKey] = useState(params.get("field") ?? "title");
@@ -58,26 +58,24 @@ export function ListControls({
         setFilterOpen(false);
         setSortOpen(false);
         setColumnsOpen(false);
-        setRelationOpen(false);
       }
     };
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, []);
   useEffect(() => {
-    if (!relationOpen || !field.relation) return;
+    if (!field.relation) return;
     fetch(
       `/api/relations?type=${field.relation}&q=${encodeURIComponent(value)}`,
     )
       .then((r) => r.json())
       .then(setOptions)
       .catch(() => setOptions([]));
-  }, [relationOpen, field.relation, value]);
+  }, [field.relation, value]);
   const closeOthers = () => {
     setFilterOpen(false);
     setSortOpen(false);
     setColumnsOpen(false);
-    setRelationOpen(false);
   };
   return (
     <div ref={root}>
@@ -111,100 +109,48 @@ export function ListControls({
             Filter
           </button>
           {filterOpen && (
-            <div className={`${popover} right-0 top-[3.3rem] w-[min(20rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] [&_label]:grid [&_label]:gap-1 [&_label]:text-[.82rem] [&_label]:text-[#71808a] [&_select]:w-full [&_select]:rounded-[.4rem] [&_select]:border [&_select]:border-[#dfe2e5] [&_select]:bg-transparent [&_select]:p-[.65rem] [&_input]:w-full [&_input]:rounded-[.4rem] [&_input]:border [&_input]:border-[#dfe2e5] [&_input]:bg-transparent [&_input]:p-[.65rem]`}>
+            <div className={`${popover} right-0 top-[3.3rem] w-[min(20rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)]`}>
               <strong>Filter</strong>
-              <label>
+              <div className="grid gap-1 text-[.82rem] text-[#71808a]">
                 Field
-                <select
-                  value={fieldKey}
-                  onChange={(e) => {
-                    const next = postFields.find(
-                      (x) => x.key === e.target.value,
-                    ) as ListField;
+                <SingleCombobox selectOnly placeholder="Select field" selectedId={fieldKey} options={postFields.map((item) => ({ id: item.key, label: item.label }))} onChange={(id) => {
+                    const next = postFields.find((item) => item.key === id) ?? postFields[1];
                     setFieldKey(next.key);
                     setOp(operatorsFor(next.kind)[0].key);
                     setValue("");
-                  }}
-                >
-                  {postFields.map((x) => (
-                    <option value={x.key} key={x.key}>
-                      {x.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
+                  }} />
+              </div>
+              <div className="grid gap-1 text-[.82rem] text-[#71808a]">
                 Operator
-                <select value={op} onChange={(e) => setOp(e.target.value)}>
-                  {operatorsFor(field.kind).map((x) => (
-                    <option value={x.key} key={x.key}>
-                      {x.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <SingleCombobox selectOnly placeholder="Select operator" selectedId={op} options={operatorsFor(field.kind).map((item) => ({ id: item.key, label: item.label }))} onChange={(id) => setOp(id ?? operatorsFor(field.kind)[0].key)} />
+              </div>
               {field.kind === "boolean" ? (
-                <label>
+                <div className="grid gap-1 text-[.82rem] text-[#71808a]">
                   Value
-                  <select
-                    value={value}
-                    onChange={(e) => setValue(e.target.value)}
-                  >
-                    <option value="true">true</option>
-                    <option value="false">false</option>
-                  </select>
-                </label>
+                  <SingleCombobox selectOnly placeholder="Select value" selectedId={value} options={[{ id: "true", label: "true" }, { id: "false", label: "false" }]} onChange={(id) => setValue(id ?? "")} />
+                </div>
               ) : field.kind === "select" ? (
-                <label>
+                <div className="grid gap-1 text-[.82rem] text-[#71808a]">
                   Value
-                  <select
+                  <SingleCombobox selectOnly placeholder="Select value" selectedId={value} options={(field.options ?? []).map((option) => ({ id: option.value, label: option.label }))} onChange={(id) => setValue(id ?? "")} />
+                </div>
+              ) : field.kind === "relationship" ? (
+                <div className="grid gap-1 text-[.82rem] text-[#71808a]">
+                  {field.relation} search
+                  <SingleCombobox placeholder={`Search ${field.relation}`} selectedId={options.find((option) => option.label === value)?.id} options={options as ComboboxOption[]} onQueryChange={(query) => setValue(query)} onChange={(id) => { const option = options.find((item) => item.id === id); setValue(option?.label ?? ""); }} />
+                </div>
+              ) : (
+                <label className="relative grid gap-1 text-[.82rem] text-[#71808a]">
+                  Value
+                  <input
+                    className={input}
                     value={value}
                     onChange={(e) => setValue(e.target.value)}
-                  >
-                    <option value="">Select status</option>
-                    {field.options?.map((option) => (
-                      <option value={option.value} key={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : (
-                <label className="relation-label">
-                  {field.kind === "relationship"
-                    ? `${field.relation} search`
-                    : "Value"}
-                  <input
-                    value={value}
-                    onFocus={() => setRelationOpen(true)}
-                    onChange={(e) => {
-                      setValue(e.target.value);
-                      setRelationOpen(true);
-                    }}
-                    placeholder={
-                      field.kind === "relationship"
-                        ? "Search and select relation…"
-                        : "Enter value"
-                    }
+                    placeholder="Enter value"
                   />
-                  {field.kind === "relationship" && relationOpen && (
-                    <div className="relation-options">
-                      {options.map((option) => (
-                        <button
-                          key={option.id}
-                          onClick={() => {
-                            setValue(option.label);
-                            setRelationOpen(false);
-                          }}
-                        >
-                          {option.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
                 </label>
               )}
-              <button
+              <button className={button}
                 onClick={() => {
                   go({ field: field.key, op, value });
                   setFilterOpen(false);

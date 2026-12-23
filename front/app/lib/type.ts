@@ -102,7 +102,7 @@ export type DividerNode = {
 
 export type BlockquoteNode = {
   type: 'blockquote';
-  children: ParagraphNode[];
+  children: (ParagraphNode | DividerNode | OrderedListNode | UnorderedListNode)[];
 };
 
 export type ListItemChild = ParagraphNode | UnorderedListNode | OrderedListNode;

@@ -4,12 +4,10 @@
   "private": true,
   "scripts": {
     "clean": "rm -rf .next out",
-    "get-all-tags": "tsx app/lib/build/getAllTags.ts",
     "get-photobook-images": "tsx app/lib/build/getPhotobookImages.ts",
     "dev": "next dev -p 3001",
-    "prebuild": "npm run get-all-posts && npm run get-all-tags && npm run get-photobook-images",
+    "prebuild": "node -e \"require('fs').accessSync('public/data-v2/posts-index.json')\"",
     "build": "npm run clean && node scripts/build.mjs",
-    "get-all-posts": "tsx app/lib/build/getAllPosts.ts",
     "start": "next start -p 3001",
     "lint": "next lint"
   },

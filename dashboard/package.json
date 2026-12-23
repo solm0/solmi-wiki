@@ -8,7 +8,9 @@
     "start": "next start -p 3002",
     "typecheck": "tsc --noEmit",
     "audit:legacy": "tsx scripts/audit-legacy-content.ts",
-    "export:public": "tsx scripts/export-public-data.ts"
+    "export:public": "tsx scripts/export-public-data.ts",
+    "watch:public": "tsx scripts/watch-public-data.ts",
+    "publish": "npm run export:public && cd ../front && npx vercel@latest build --prod && npx vercel@latest deploy --prebuilt --prod --archive=tgz"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

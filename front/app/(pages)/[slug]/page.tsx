@@ -1,45 +1,9 @@
-import { gql, GraphQLClient } from 'graphql-request';
 import Note from '@/app/component/note';
-import { mergeInlineInternalLinks } from '@/app/lib/merge-inline-internal-link';
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
-import { Post } from '@/app/lib/type';
 import ToolBox from '@/app/component/hyperlink-map/ToolBox';
 import NoteScrollContainer from '@/app/component/layout/NoteScrollContainer';
-import stripRichTextRelationshipPayloads from '@/app/lib/strip-richtext-relationship-payloads';
-
-const client = new GraphQLClient(process.env.GRAPHQL_API_URL ?? '');
-
-const GET_POST_BY_ID = gql`
-  query PostById($id: ID!) {
-    post(where: { id: $id }) {
-      id
-      title
-      disclaimerOn
-      muteMedia
-      publishedAt
-      order
-      status
-      content {
-        document(hydrateRelationships: true)
-      }
-      tags {
-        id
-        name
-      }
-      keywords {
-        id
-        name
-      }
-      places {
-        id
-        lat
-        lng
-        name
-      }
-    }
-  }
-`;
+import { loadPublicPost, loadPublicPosts } from '@/app/lib/public-data';
 
 export async function generateMetadata({
   params
@@ -49,8 +13,7 @@ export async function generateMetadata({
   const { slug } = await params;
   if (!slug) throw new Error("Missing ID param");
 
-  const data: {post: Post} = await client.request(GET_POST_BY_ID, { id: slug });
-  const post = data.post;
+  const post = loadPublicPost(slug);
 
   return {
     title: `${post?.title} | solmi.wiki`,
@@ -59,15 +22,7 @@ export async function generateMetadata({
 }
 
 export async function generateStaticParams() {
-  const data: {posts: Post[]}= await client.request(gql`
-    query {
-      posts {
-        id
-      }
-    }
-  `);
-
-  return data.posts.map((post: { id: string }) => ({ slug: post.id }));
+  return loadPublicPosts().map((post) => ({ slug: post.id }));
 }
 
 export default async function Page({
@@ -78,15 +33,10 @@ export default async function Page({
   const { slug } = await params;
   if (!slug) throw new Error("Missing ID param");
 
-  const data: {post: Post} = await client.request(GET_POST_BY_ID, { id: slug });
-  if (!data.post) {
+  const post = loadPublicPost(slug);
+  if (!post) {
     return notFound();
   }
-  const post = data.post;
-
-  if (!post.content) return;
-  post.content.document = stripRichTextRelationshipPayloads(post.content.document);
-  post.content.document = mergeInlineInternalLinks(post.content.document);
   return (
     <>
       <NoteScrollContainer>

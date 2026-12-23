@@ -67,7 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     TaskDefinition(id: "back", title: "Back 실행", subtitle: "back · npm run dev", command: "cd back && npm run dev", persistent: true),
     TaskDefinition(id: "dashboard", title: "Dashboard 실행", subtitle: "dashboard · npm run dev", command: "cd dashboard && npm run dev", persistent: true),
     TaskDefinition(id: "front", title: "Front 실행", subtitle: "front · npm run dev", command: "cd front && npm run dev", persistent: true),
-    TaskDefinition(id: "deploy", title: "Front 재배포", subtitle: "Vercel production build & deploy", command: "cd front && npx vercel@latest build --prod && npx vercel deploy --prebuilt --prod --archive=tgz", persistent: false)
+    TaskDefinition(id: "deploy", title: "Front 재배포", subtitle: "Export dashboard data, build, and deploy", command: "cd dashboard && npm run publish", persistent: false)
   ]
 
   func applicationDidFinishLaunching(_ notification: Notification) {

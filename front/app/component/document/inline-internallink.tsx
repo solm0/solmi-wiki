@@ -25,7 +25,7 @@ export default function InlineInternalLink({
           href={target}
           target="_self"
           className="inline underline underline-offset-[0.4em] decoration-text-900 decoration-[1px] hover:text-text-700 hover:decoration-text-700 hover:cursor-ne-resize transition-colors duration-300"
-          onMouseEnter={() => setHoveredId(internalLink.children?.[0].title || null, internalLink.id || null, true)}
+          onMouseEnter={() => setHoveredId(internalLink.children?.[0].title || internalLink.children?.[0].text || null, internalLink.id || null, true)}
           onMouseLeave={() => setHoveredId(null, null)}
           onClick={() => setHoveredId(null, null)}
           style={{ display: 'inline' }}
@@ -41,7 +41,7 @@ export default function InlineInternalLink({
           href={`/${internalLinkComponent.props.post.id}/?${newParams}`}
           target="_self"
           className="inline underline underline-offset-[0.4em] decoration-text-900 decoration-[1px] hover:text-text-700 hover:decoration-text-700 hover:cursor-ne-resize transition-colors duration-300"
-          onMouseEnter={() => setHoveredId(internalLinkComponent.props.post.label || null, internalLinkComponent.props.post.id || null, true)}
+          onMouseEnter={() => setHoveredId(internalLinkComponent.props.post.label || internalLinkComponent.children?.[0].children?.[0].text || null, internalLinkComponent.props.post.id || null, true)}
           onMouseLeave={() => setHoveredId(null, null)}
           onClick={() => setHoveredId(null, null)}
           style={{ display: 'inline' }}
