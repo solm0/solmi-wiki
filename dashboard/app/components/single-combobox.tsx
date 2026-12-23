@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, X } from "lucide-react";
 import { IconButton } from "./icon-button";
+import { control, input } from "./ui";
 
 export type ComboboxOption = { id: string; label: string; detail?: string };
 export type ComboboxOptionAction = { ariaLabel: string; onAction: () => void };
@@ -47,7 +48,7 @@ export function SingleCombobox({
     return () => document.removeEventListener("mousedown", close);
   }, []);
   return <div className="internal-combobox" ref={root}>
-    {selectOnly ? <button type="button" className="internal-combobox-selected" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((current) => !current)}><span>{selected?.label ?? placeholder}</span><ChevronDown size={17} aria-hidden="true" /></button> : selected ? <div className="internal-combobox-selected"><span>{selected.label}</span><IconButton aria-label={`Clear selected ${placeholder}`} onClick={() => { setQuery(""); onChange(); }}><X size={17} /></IconButton></div> : <input value={query} placeholder={placeholder} onFocus={() => { setOpen(true); onQueryChange?.(query); }} onChange={(event) => { setQuery(event.target.value); setOpen(true); onQueryChange?.(event.target.value); }} />}
+    {selectOnly ? <button type="button" className={`internal-combobox-selected ${control} flex items-center justify-between text-left focus:border-[#00b975] focus:outline-none focus:ring-3 focus:ring-[#00b975]/22`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((current) => !current)}><span>{selected?.label ?? placeholder}</span><ChevronDown size={17} aria-hidden="true" /></button> : selected ? <div className={`internal-combobox-selected ${control} flex items-center justify-between`}><span>{selected.label}</span><IconButton aria-label={`Clear selected ${placeholder}`} onClick={() => { setQuery(""); onChange(); }}><X size={17} /></IconButton></div> : <input className={input} value={query} placeholder={placeholder} onFocus={() => { setOpen(true); onQueryChange?.(query); }} onChange={(event) => { setQuery(event.target.value); setOpen(true); onQueryChange?.(event.target.value); }} />}
     {open && (selectOnly || !selected) && <ComboboxDropdown options={visible} onChange={(id) => { setQuery(""); setOpen(false); onChange(id); }} />}
   </div>;
 }
