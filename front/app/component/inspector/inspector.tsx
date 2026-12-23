@@ -158,7 +158,7 @@ export default function Inspector({
               <label
                 className='flex items-center gap-2 text-text-700'
               >
-                결과: {finalPosts.length}건
+                {finalPosts.length} results
               </label>
                 <div
                   className="relative flex w-full flex-col gap-2 overflow-hidden"

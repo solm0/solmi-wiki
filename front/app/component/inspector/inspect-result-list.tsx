@@ -15,7 +15,7 @@ export function RandItem({
   hideTag?: boolean
 }) {
   return (
-    <div className="w-full h-full text-text-600 truncate flex items-center pl-1">
+    <div className="w-full h-full text-text-600 truncate flex items-center">
       <span className="text-text-900">{note.title}</span>
       <span className={clsx (
         "ml-2 text-text-800 opacity-40 transition-[colors, opacity] duration-300",
@@ -59,7 +59,7 @@ export default function InspectResultList({
           <div
             key={note.id}
             className={clsx(
-              "shrink-0 relative text-nowrap h-8 rounded-sm w-full transition-[opacity] duration-300 hover:cursor-pointer flex items-center font-normal backdrop-blur-lg gap-2 text-text-800 opacity-80",
+              "shrink-0 relative text-nowrap h-8 rounded-sm w-full transition-opacity duration-300 hover:cursor-pointer font-medium backdrop-blur-lg text-text-800 opacity-80",
               hovered && hovered !== note.id && "opacity-40!",
               hovered === note.id || rootPath === note.id ? "z-20 opacity-100" : "z-0",
             )}
