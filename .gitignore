@@ -39,7 +39,8 @@ next-env.d.ts
 
 front/public/data/*.json
 dashboard/reports/*.json
-front/public/data-v2/
+front/public/data/
+front/public/pagefind/
 .vercel
 
 # macOS launcher build output

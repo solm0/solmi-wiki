@@ -3,7 +3,6 @@
 import clsx from "clsx";
 import { Post } from "../lib/type";
 import Content from '@/app/component/content';
-import Disclaimer from '@/app/component/disclaimer';
 import Footer from '@/app/component/footer';
 import Metadata from '@/app/component/metadata';
 import { maruburi, maruburi_bold } from '@/app/lib/localfont';
@@ -111,7 +110,7 @@ export default function Note({
     <article
       className={clsx(
         maruburi.className,
-        "flex flex-col gap-12 w-full leading-[2em] font-serif pl-4",
+        "flex flex-col gap-12 w-full leading-[2em] font-serif px-4",
         isInspectorOpen ? "md:pl-3" : "md:pl-32",
       )}
     >
@@ -119,21 +118,19 @@ export default function Note({
         
         <h1
           ref={headRef}
-          className={`leading-[1.5em] text-3xl md:text-4xl text-text-950 ${maruburi_bold.className} max-w-[25em] break-keep pr-4`}
+          className={`leading-[1.5em] text-3xl md:text-4xl text-text-950 ${maruburi_bold.className} max-w-[47rem] break-keep pr-4`}
         >
           {post?.title}
-          {post.tags && <TagButton tagname={post.tags.name} />}
         </h1>
       </div>
 
       <div
         className={`
-          flex flex-col gap-2 max-w-[47em]
+          flex flex-col gap-10 max-w-[47rem]
         `}
       >
         <ParentChildLinks />
         <Metadata post={post} />
-        {post.disclaimerOn && <Disclaimer />}
       </div>
       
       <div className="flex flex-col w-full">
@@ -150,12 +147,12 @@ export default function Note({
       </div>
 
       {(parentEntries.length || children.length > 0) &&
-        <div className={`max-w-[47em]`}>
+        <div className={`max-w-[47rem]`}>
           <ParentChildPager isFirstChild={isFirstChild} prev={prev} next={next} />
         </div>
       }
 
-      <div className={`max-w-[47em]`}>
+      <div className={`max-w-[47rem]`}>
         <Footer />
       </div>
     </article>

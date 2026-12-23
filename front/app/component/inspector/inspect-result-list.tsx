@@ -4,13 +4,10 @@ import { useState} from "react"
 import { Post } from "@/app/lib/type";
 import clsx from "clsx";
 import { usePathname, useSearchParams, useRouter} from "next/navigation";
-import TagIcon from "../atoms/tag-icon";
 
 export function RandItem({
   hovered,
   note,
-  isCurrentPost = false,
-  hideTag = false
 }: {
   hovered: string | null,
   note: Post
@@ -19,7 +16,6 @@ export function RandItem({
 }) {
   return (
     <div className="w-full h-full text-text-600 truncate flex items-center pl-1">
-      {!hideTag && <TagIcon tag={note.tags} isCurrentPost={isCurrentPost} />}
       <span className="text-text-900">{note.title}</span>
       <span className={clsx (
         "ml-2 text-text-800 opacity-40 transition-[colors, opacity] duration-300",

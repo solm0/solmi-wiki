@@ -117,7 +117,7 @@ export default function BlogLists({
           </button>
         </div>
       )}
-      <div className={`max-w-[47em]`}>
+      <div className={`max-w-[47rem]`}>
         <Footer giscus={false} />
       </div>
     </section>

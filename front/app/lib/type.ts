@@ -9,7 +9,6 @@ export type Post = {
   tags: Tag;
   keywords: Keyword[];
   work: boolean;
-  disclaimerOn: boolean;
   muteMedia: boolean;
   status: 'published' | 'draft';
   chron: {

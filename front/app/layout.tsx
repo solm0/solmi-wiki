@@ -7,7 +7,6 @@ import { Suspense } from "react";
 import Inspector from "./component/inspector/inspector";
 import Script from "next/script";
 import MainContentShell from "./component/layout/MainContentShell";
-import { loadPublicPosts, loadPublicTags, loadTopKeywordsByTag } from "./lib/public-data";
 
 export const metadata: Metadata = {
   title: "solmi.wiki",
@@ -22,9 +21,6 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const posts = loadPublicPosts();
-  const tags = loadPublicTags();
-  const kwByTag = loadTopKeywordsByTag();
   return (
     <html lang="ko" suppressHydrationWarning>
       <body
@@ -43,7 +39,7 @@ export default async function RootLayout({
 
             {/* 왼쪽 사이드 */}
             <Suspense>
-              <Inspector posts={posts} tags={tags} kwByTag={kwByTag} />
+              <Inspector />
             </Suspense>
 
             {/* 가운데 */}

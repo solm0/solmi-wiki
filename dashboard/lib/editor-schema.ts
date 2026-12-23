@@ -48,7 +48,7 @@ export type EditorCollectionSchema = {
 export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
   posts: {
     sections: [
-      { id: "post-details", fields: ["title", "publishedAt", "status", "content", "tagId", "work", "disclaimerOn", "muteMedia"] },
+      { id: "post-details", fields: ["title", "publishedAt", "status", "content", "tagId", "work", "muteMedia"] },
       { id: "post-hierarchy", fields: ["parentPost", "childIds"] },
       { id: "post-media", fields: ["thumbnail", "externalLink"] },
       { id: "post-readonly", fields: ["id", "keywordIds", "placeIds"] },
@@ -94,13 +94,6 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
     {
       key: "work",
       label: "Work",
-      type: "checkbox",
-      width: "full",
-      row: "flags",
-    },
-    {
-      key: "disclaimerOn",
-      label: "Disclaimer on",
       type: "checkbox",
       width: "full",
       row: "flags",

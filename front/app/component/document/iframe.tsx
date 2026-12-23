@@ -8,7 +8,7 @@ export default function Iframe({
   const playerSrc = addYouTubeMuteParam(src, muted);
 
   return (
-    <div className="w-[calc(100%+2rem)] -mx-4 md:mx-0 md:w-full h-auto aspect-video my-4 overflow-hidden md:pr-7 max-w-[47em]">
+    <div className="w-[calc(100%+2rem)] -mx-4 md:mx-0 md:w-full h-auto aspect-video my-4 overflow-hidden md:pr-7 max-w-[47rem]">
       <iframe
         src={playerSrc}
         className="w-full h-full"

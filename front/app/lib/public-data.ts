@@ -16,13 +16,12 @@ type ExportedPost = {
   externalLink?: string | null;
   contentVersion?: number;
   content?: unknown;
-  disclaimerOn?: boolean;
   muteMedia?: boolean;
   order?: number | null;
   places?: Place[];
 };
 
-const dataRoot = path.join(process.cwd(), "public", "data-v2");
+const dataRoot = path.join(process.cwd(), "public", "data");
 
 function json<T>(file: string): T {
   return JSON.parse(fs.readFileSync(path.join(dataRoot, file), "utf8")) as T;
@@ -38,7 +37,6 @@ function toPost(item: ExportedPost): Post {
     work: Boolean(item.work),
     thumbnail: item.thumbnail ?? undefined,
     externalLink: item.externalLink ?? undefined,
-    disclaimerOn: Boolean(item.disclaimerOn),
     muteMedia: Boolean(item.muteMedia),
     status: "published",
     chron: {},

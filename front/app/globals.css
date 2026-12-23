@@ -147,3 +147,48 @@
 .tag-color-nlp {
   background-color: var(--tag-nlp);
 }
+
+.pagefind-ui-mount mark {
+  background-color: color-mix(in srgb, var(--green-500) 30%, transparent) !important;
+}
+
+.pagefind-ui-mount .pagefind-ui__search-clear {
+  display: none !important;
+}
+
+.pagefind-ui-mount .pagefind-ui__search-input:focus {
+  border-color: color-mix(in srgb, var(--green-500) 80%, transparent) !important;
+  outline: 0;
+}
+
+.pagefind-ui-mount .pagefind-ui {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100% !important;
+  min-height: 0 !important;
+}
+
+.pagefind-ui-mount .pagefind-ui__form,
+.pagefind-ui-mount .pagefind-ui__message {
+  flex: 0 0 auto !important;
+}
+
+.pagefind-ui-mount .pagefind-ui__drawer,
+.pagefind-ui-mount .pagefind-ui__results-area {
+  display: flex !important;
+  flex: 1 1 auto !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+.pagefind-ui-mount .pagefind-ui__results {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+}
+
+.pagefind-ui-mount .pagefind-ui__button {
+  border-color: var(--pagefind-ui-background) !important;
+  background-color: var(--pagefind-ui-background) !important;
+}

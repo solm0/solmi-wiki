@@ -5,7 +5,6 @@ import { useSearchParams } from "next/navigation";
 import { useHoveredLink } from "@/app/lib/zustand/useHoveredLink";
 import Link from "next/link";
 import clsx from "clsx";
-import { FlagTriangleRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { pretendard } from "../lib/localfont";
 
@@ -55,7 +54,6 @@ export default function ParentChildOutline({
   return (
     <section className={`text-xs md:text-sm relative flex flex-col gap-3 md:gap-4 w-full h-auto items-start text-text-900`}>
       <div className="flex gap-2 md:gap-4 items-start">
-        <FlagTriangleRight className="w-4 h-4 shrink-0" />
         <Link
           href={`/${parent.id}/?${newParams}`}
           target="_self"
@@ -77,7 +75,7 @@ export default function ParentChildOutline({
         </Link>
       </div>
 
-      <div className="border-l border-text-600 flex flex-col ml-1 px-5 md:px-7 gap-[0.6em] break-keep items-start">
+      <div className="border-l border-text-600 flex flex-col ml-.5 pl-5 gap-[0.6em] break-keep items-start">
         {visibleLinks && visibleLinks.map((link) => (
             <Link
               key={link.id}

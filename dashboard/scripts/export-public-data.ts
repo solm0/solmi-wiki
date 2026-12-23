@@ -14,7 +14,6 @@ type PublicPostRow = {
   contentVersion: number | null;
   thumbnail: string | null;
   work: boolean;
-  disclaimerOn: boolean;
   muteMedia: boolean;
   order: number | null;
   externalLink: string | null;
@@ -49,12 +48,13 @@ function assertTestDatabase() {
 export async function exportPublicData() {
   assertTestDatabase();
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-  const outputRoot = path.resolve(process.cwd(), '../front/public/data-v2');
+  const outputRoot = path.resolve(process.cwd(), '../front/public/data');
+  const postsOutputRoot = path.join(outputRoot, 'posts');
 
   try {
     const postsResult = await pool.query<PublicPostRow>(`
       SELECT p."id", p."title", p."publishedAt", COALESCE(dpc."content", p."content") AS "content",
-        dpc."contentVersion", p."thumbnail", p."work", p."disclaimerOn", p."muteMedia", p."order", p."externalLink", p."parentPostId", p."childOrder",
+        dpc."contentVersion", p."thumbnail", p."work", p."muteMedia", p."order", p."externalLink", p."parentPostId", p."childOrder",
         t."id" AS "tagId", t."name" AS "tagName"
       FROM "Post" p
       LEFT JOIN "DashboardPostContent" dpc ON dpc."postId" = p."id"
@@ -88,8 +88,13 @@ export async function exportPublicData() {
       }]);
     }
 
-    await rm(outputRoot, { recursive: true, force: true });
-    await mkdir(path.join(outputRoot, 'posts'), { recursive: true });
+    await rm(postsOutputRoot, { recursive: true, force: true });
+    await Promise.all([
+      'all_posts.json',
+      'all_tags.json',
+      'top_keywords_tag.json',
+    ].map((file) => rm(path.join(outputRoot, file), { force: true })));
+    await mkdir(postsOutputRoot, { recursive: true });
 
     const index = postsResult.rows.map((post) => ({
       id: post.id,
@@ -107,15 +112,17 @@ export async function exportPublicData() {
         ...index.find((item) => item.id === post.id),
         contentVersion: post.contentVersion ?? 1,
         content: post.content,
-        disclaimerOn: post.disclaimerOn,
         muteMedia: post.muteMedia,
         order: post.order,
         places: placesByPost.get(post.id) ?? [],
       };
-      await writeFile(path.join(outputRoot, 'posts', `${post.id}.json`), JSON.stringify(document));
+      await writeFile(path.join(postsOutputRoot, `${post.id}.json`), JSON.stringify(document));
     }));
     await writeFile(path.join(outputRoot, 'posts-index.json'), JSON.stringify(index));
     await writeFile(path.join(outputRoot, 'manifest.json'), JSON.stringify({ generatedAt: new Date().toISOString(), posts: index.length }));
+
+    const graphOutputRoot = path.resolve(process.cwd(), '../front/public/data');
+    await mkdir(graphOutputRoot, { recursive: true });
 
     const postsById = new Map(postsResult.rows.map((post) => [post.id, post]));
     const childrenByParent: Record<string, PublicParentChildReference[]> = {};
@@ -159,8 +166,6 @@ export async function exportPublicData() {
     for (const [source, children] of Object.entries(childrenByParent)) {
       for (const child of children) addGraphEdge(source, child.id, 'parentChildLink');
     }
-    const graphOutputRoot = path.resolve(process.cwd(), '../front/public/data');
-    await mkdir(graphOutputRoot, { recursive: true });
     await Promise.all([
       writeFile(path.join(graphOutputRoot, 'graph-posts.json'), JSON.stringify(graphPosts)),
       writeFile(path.join(graphOutputRoot, 'graph-edges.json'), JSON.stringify([...graphEdges.values()])),

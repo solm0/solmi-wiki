@@ -3,19 +3,20 @@ import { GraphPost, Post } from "./type";
 type RecursiveTextNode = {
   text?: string;
   children?: RecursiveTextNode[];
+  content?: RecursiveTextNode[];
 };
 
 function recurse(node: RecursiveTextNode): string {
   if (typeof node?.text === 'string') return node.text;
-  if (Array.isArray(node?.children)) {
-    return node.children.map(recurse).join(' ');
+  if (Array.isArray(node?.children) || Array.isArray(node?.content)) {
+    return (node.children ?? node.content ?? []).map(recurse).join(' ');
   }
   return '';
 }
 
-function extractTextFromRichText(document: RecursiveTextNode[] | undefined): string {
+function extractTextFromRichText(document: RecursiveTextNode[] | RecursiveTextNode | undefined): string {
   if (!document) return '';
-  return document.map(recurse).join(' ');
+  return Array.isArray(document) ? document.map(recurse).join(' ') : recurse(document);
 }
 
 type FilterablePost = Post | GraphPost;

@@ -1,7 +1,7 @@
 # Local development
 
 - `dashboard`: `npm run dev`
-- `dashboard`: `npm run watch:public` to export saved dashboard data to `front/public/data-v2`
+- `dashboard`: `npm run watch:public` to export saved dashboard data and rebuild Pagefind search
 - `front`: `npm run dev`
 
 The front end reads only the exported public data. It does not connect to the

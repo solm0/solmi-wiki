@@ -33,8 +33,9 @@ prevents two concurrent publishes, and offers cancellation.
 
 ## Current public-data connection
 
-The front end reads dashboard-generated files in `front/public/data-v2`; it
-does not query Keystone. Run `npm run watch:public` in `dashboard` during local
-development to regenerate the public files after database changes. The publish
-command runs the same export before the Vercel prebuilt build and deployment.
+The front end reads dashboard-generated files in `front/public/data`; it does
+not query Keystone. Run `npm run watch:public` in `dashboard` during local
+development to regenerate public data and the Pagefind search index after
+database changes. The publish command runs the same export before the Vercel
+prebuilt build and deployment.
 

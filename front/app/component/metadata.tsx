@@ -2,8 +2,8 @@
 
 import { Post } from "../lib/type";
 import { pretendard } from '@/app/lib/localfont';
-import { Calendar, Tag, Key } from 'lucide-react';
 import ParamKwButton from "./atoms/param-kw-button";
+import InspectTag from "./inspector/inspect-tag";
 
 export default function Metadata({
   post
@@ -18,23 +18,18 @@ export default function Metadata({
   const keywords = post.keywords.map(kw => kw.name);
 
   return (
-    <section className={`relative ${pretendard.className} flex flex-col w-full h-auto items-start text-text-900 text-xs px-4 py-3 rounded-sm -left-4`}>
-      <div className="flex gap-3 h-8 items-center">
-        <Calendar className='w-3 h-3' />
-        <div className="flex gap-1 h-full items-center">
-          <p>{year}년</p>
-          <p>{month}월</p>
-          <p>{day}일</p>
-        </div>
-      </div>
-      {post.keywords?.length > 1 &&
-        <div className="flex gap-3 items-start">
-          <Key className='w-3 h-8 shrink-0' />
-          <div className="flex gap-1 flex-wrap h-auto">
-            <ParamKwButton keywords={keywords} />
+    <section className={`relative ${pretendard.className} flex gap-3 flex-col items-start w-full h-auto text-text-900 text-xs px-4 py-3 rounded-sm -left-4`}>
+      <p>{year}.{month}.{day}</p>
+      <div className="flex items-center gap-2">
+        {post.tags && <div className="flex gap-3 items-start"><InspectTag tags={[post.tags]} forceActive /></div>}
+        {post.keywords?.length > 1 &&
+          <div className="flex gap-3 items-start">
+            <div className="flex gap-1 flex-wrap h-auto">
+              <ParamKwButton keywords={keywords} />
+            </div>
           </div>
-        </div>
-      }
+        }
+      </div>
     </section>
   )
 }

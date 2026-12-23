@@ -9,18 +9,18 @@ export default function Loading() {
         <article
           className={`
             ${maruburi.className}
-            flex flex-col gap-12 w-full leading-[2em] font-serif pl-4 md:pl-32 animate-pulse
+            flex flex-col gap-12 w-full leading-[2em] font-serif px-4 md:pl-32 animate-pulse
           `}
         >
           <div className="h-12 w-64 rounded-sm bg-button-100" />
 
-          <div className="flex flex-col gap-2 max-w-[47em]">
+          <div className="flex flex-col gap-2 max-w-[47rem]">
             <div className="h-4 w-40 rounded-sm bg-button-100" />
             <div className="h-4 w-52 rounded-sm bg-button-100" />
             <div className="h-4 w-32 rounded-sm bg-button-100" />
           </div>
 
-          <div className="flex flex-col gap-5 w-full max-w-[47em]">
+          <div className="flex flex-col gap-5 w-full max-w-[47rem]">
             <div className="h-5 w-full rounded-sm bg-button-100" />
             <div className="h-5 w-[92%] rounded-sm bg-button-100" />
             <div className="h-5 w-[88%] rounded-sm bg-button-100" />

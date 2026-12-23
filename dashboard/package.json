@@ -9,8 +9,9 @@
     "typecheck": "tsc --noEmit",
     "audit:legacy": "tsx scripts/audit-legacy-content.ts",
     "export:public": "tsx scripts/export-public-data.ts",
+    "export:front": "npm run export:public && npm --prefix ../front run index:search",
     "watch:public": "tsx scripts/watch-public-data.ts",
-    "publish": "npm run export:public && cd ../front && npx vercel@latest build --prod && npx vercel@latest deploy --prebuilt --prod --archive=tgz"
+    "publish": "npm run export:front && cd ../front && npx vercel@latest build --prod && npx vercel@latest deploy --prebuilt --prod --archive=tgz"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

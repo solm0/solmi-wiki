@@ -90,7 +90,6 @@ export type Item = {
   keywordIds?: string[];
   placeIds?: string[];
   work?: boolean;
-  disclaimerOn?: boolean;
   muteMedia?: boolean;
   order?: string;
   childIds?: string[];
@@ -302,7 +301,6 @@ export async function getItem(
       keywordIds: keywords.rows.map((x) => x.id),
       placeIds: places.rows.map((x) => x.id),
       work: !!row.work,
-      disclaimerOn: !!row.disclaimerOn,
       muteMedia: !!row.muteMedia,
       order: row.order?.toString() ?? "",
       childIds: children.rows.map((child) => child.id),
@@ -511,18 +509,17 @@ async function writePost(item: Item, id?: string): Promise<WriteResult> {
       item.externalLink?.trim() || "",
       item.tagId || null,
       !!item.work,
-      !!item.disclaimerOn,
       !!item.muteMedia,
       item.order ? Number(item.order) : null,
     ];
     if (id)
       await client.query(
-        `UPDATE "Post" SET "title"=$1,"publishedAt"=$2,"status"=$3,"thumbnail"=$4,"externalLink"=$5,"tags"=$6,"work"=$7,"disclaimerOn"=$8,"muteMedia"=$9,"order"=$10 WHERE "id"=$11`,
+        `UPDATE "Post" SET "title"=$1,"publishedAt"=$2,"status"=$3,"thumbnail"=$4,"externalLink"=$5,"tags"=$6,"work"=$7,"muteMedia"=$8,"order"=$9 WHERE "id"=$10`,
         [...values, id],
       );
     else
       await client.query(
-        `INSERT INTO "Post" ("id","title","publishedAt","status","thumbnail","externalLink","tags","work","disclaimerOn","muteMedia","order","content") VALUES ($11,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$12::jsonb)`,
+        `INSERT INTO "Post" ("id","title","publishedAt","status","thumbnail","externalLink","tags","work","muteMedia","order","content") VALUES ($10,$1,$2,$3,$4,$5,$6,$7,$8,$9,$11::jsonb)`,
         [...values, postId, JSON.stringify([])],
       );
     const content = item.content ?? emptyDocument();

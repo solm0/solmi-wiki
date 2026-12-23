@@ -2,7 +2,6 @@
 
 import { usePathname, useSearchParams, useRouter} from "next/navigation";
 import { Post } from "../lib/type";
-import TagIcon from "./atoms/tag-icon";
 
 export default function PostList({ 
   note,
@@ -52,7 +51,6 @@ export default function PostList({
         <div className="w-1 md:w-3 shrink-0">{note.chron.month && `${note.chron.month}`}</div>
         <div className="w-2 md:w-3 shrink-0">{note.chron.day && `${note.chron.day}`}</div>
       </div>
-      {<TagIcon tag={note.tags} />}
       <p className="col-span-11 w-full text-text-900 truncate">{note.title}</p>
     </div>
   )

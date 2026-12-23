@@ -1,6 +1,5 @@
 'use client'
 
-import { Tag as TagIcon, Key, Type } from 'lucide-react';
 import InspectTag from './inspect-tag';
 import InspectSearch from './inspect-search';
 import InspectKeyword from './inspect-keyword';
@@ -14,23 +13,12 @@ import { usePathname, useSearchParams } from "next/navigation";
 import filterPosts from "../../lib/filter-posts";
 
 export function FilterComponents({
-  icon,
-  cmp,
   children
 }: {
-  icon?: React.ReactNode,
-  cmp: {value?: string, name: string},
   children: React.ReactNode
 }) {
   return (
     <div className='flex flex-col gap-1 w-full items-start select-none'>
-      <label
-        className='flex items-center gap-1.5 text-text-800/80'
-        htmlFor={`${cmp.value}-input`}
-      >
-        {icon}
-        {cmp.name}
-      </label>
       {children}
     </div>
   )
@@ -58,21 +46,25 @@ export default function Inspector({
     if (posts && tags && kwByTag) return;
 
     async function loadInspectorData() {
-      const [postsRes, tagsRes, keywordsRes] = await Promise.all([
-        fetch('/data/all_posts.json'),
-        fetch('/data/all_tags.json'),
-        fetch('/data/top_keywords_tag.json'),
-      ]);
-
-      const [nextPosts, nextTags, nextKwByTag] = await Promise.all([
-        postsRes.json(),
-        tagsRes.json(),
-        keywordsRes.json(),
-      ]);
-
+      const summaries = await (await fetch('/data/posts-index.json')).json() as Array<Post & { tag?: Tag | null }>;
+      const nextPosts = summaries.map((post) => ({ ...post, tags: (post.tag ?? undefined) as Tag, status: 'published' as const, chron: {} }));
+      const tagsById = new Map<string, Tag>();
+      const keywordCounts = new Map<string, Map<string, number>>();
+      for (const post of nextPosts) {
+        if (post.tags) {
+          const tag = tagsById.get(post.tags.id) ?? { ...post.tags, posts: [] };
+          tag.posts.push(post);
+          tagsById.set(tag.id, tag);
+        }
+        for (const group of ['전체', post.tags?.name].filter((value): value is string => Boolean(value))) {
+          const counts = keywordCounts.get(group) ?? new Map<string, number>();
+          for (const keyword of post.keywords ?? []) counts.set(keyword.name, (counts.get(keyword.name) ?? 0) + 1);
+          keywordCounts.set(group, counts);
+        }
+      }
       setLoadedPosts(nextPosts);
-      setLoadedTags(nextTags);
-      setLoadedKwByTag(nextKwByTag);
+      setLoadedTags([...tagsById.values()]);
+      setLoadedKwByTag(Object.fromEntries([...keywordCounts].map(([group, counts]) => [group, [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([keyword]) => keyword)])));
     }
 
     loadInspectorData().catch(console.error);
@@ -85,9 +77,8 @@ export default function Inspector({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const tag = searchParams.get("tag");
-  const search = searchParams.get("search");
   const keywords = searchParams.getAll("keyword");
-  const hasActiveFilters = Boolean(tag || search || keywords.length > 0);
+  const hasActiveFilters = Boolean(tag || keywords.length > 0);
   const hasInspectorBackground = pathname === "/map" || pathname === "/photobook";
 
   useEffect(() => {
@@ -96,7 +87,8 @@ export default function Inspector({
     }
   }, [hasInspectorBackground, setIsEnabled]);
 
-  const finalPosts = filterPosts({ posts: GenerateChron(loadedPosts), tag, search, keywords });
+  const filteredPosts = filterPosts({ posts: GenerateChron(loadedPosts), tag, search: null, keywords });
+  const finalPosts = filteredPosts;
 
   const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
     const touch = e.touches[0];
@@ -147,28 +139,18 @@ export default function Inspector({
         <div
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
-          className="w-full min-h-full flex-1 flex flex-col gap-6 pt-7 md:pt-2 pointer-events-auto overflow-y-scroll overflow-x-hidden pl-1"
+          className="w-full min-h-full flex-1 flex flex-col gap-6 pt-7 md:pt-5 pointer-events-auto overflow-y-scroll overflow-x-hidden pl-1"
         >
-          <FilterComponents
-            icon={<TagIcon className='w-3 h-3' />}
-            cmp={{ value: 'tag', name: '태그' }}
-          >
+          <InspectSearch />
+          
+          <FilterComponents>
             <InspectTag tags={loadedTags} />
           </FilterComponents>
 
-          <FilterComponents
-            icon={<Key className='w-3 h-3' />}
-            cmp={{ value: 'keyword', name: '자주 쓰인 단어' }}
-          >
+          <FilterComponents>
             <InspectKeyword kwByTag={loadedKwByTag} />
           </FilterComponents>
 
-          <FilterComponents
-            icon={<Type className='w-3 h-3' />}
-            cmp={{ value: 'search', name: '검색' }}
-          >
-            <InspectSearch />
-          </FilterComponents>
 
           {/* 결과 */}
           {hasActiveFilters && (
