@@ -28,12 +28,11 @@ export function Sidebar({
     return () => media.removeEventListener("change", update);
   }, []);
   return (
-    <>
       <aside className={`fixed inset-y-0 left-0 z-20 flex w-[calc(100dvw-4rem)] flex-col overflow-hidden border-r border-[#dfe2e5] bg-white text-[#394a54] transition-transform duration-200 md:static md:z-auto md:w-60 md:translate-x-0 ${collapsed ? "-translate-x-full md:w-16" : "translate-x-0"}`}>
         <div className="flex h-16 items-center justify-between gap-2 border-b border-[#dfe2e5] px-3">
           {!collapsed && <strong className="ml-3">min3rd</strong>}
           <button
-            className={`${iconButton} shrink-0`}
+            className={`${iconButton} shrink-0 w-6 h-6`}
             onClick={() => setCollapsed((value) => !value)}
             aria-label={collapsed ? "Open sidebar" : "Collapse sidebar"}
           >
@@ -60,15 +59,5 @@ export function Sidebar({
           ))}
         </nav>
       </aside>
-      {collapsed && (
-        <button
-          className={`${iconButton} fixed top-3 left-3 z-[19] border border-[#dfe2e5] bg-white shadow-[0_4px_12px_#17252a1c] md:hidden`}
-          onClick={() => setCollapsed(false)}
-          aria-label="Open sidebar"
-        >
-          <PanelLeft size={18} />
-        </button>
-      )}
-    </>
   );
 }

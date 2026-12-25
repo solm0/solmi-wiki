@@ -7,6 +7,7 @@ import GraphRenderer from './graph-renderer';
 import clsx from 'clsx';
 import expandGraphToDepth from '@/app/lib/expand-graph-to-depth';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
+import Link from 'next/link';
 
 export function ControllerButton({
   role,
@@ -28,7 +29,7 @@ export function ControllerButton({
       onClick={onClick}
       disabled={disabled}
       className={clsx(
-        "px-2 py-2 rounded-sm hover:brightness-90 transition-filter duration-300 backdrop-blur-sm",
+        "hover:text-text-700 transition-filter duration-300 backdrop-blur-sm",
         disabled ? 'pointer-events-none text-text-600' : 'pointer-events-auto text-text-800',
       )}
     >
@@ -81,38 +82,30 @@ export default function GraphController({
     }
   }, [postId, postsById, edges]);
 
-  const handleOpenGraph = () => {
-    sessionStorage.setItem('prevPath', pathname);
-    router.push(`/graph?${searchParams}`);
-  }
-
   return (
     <div className='flex flex-col gap-1 w-full h-auto'>
-      <div className="w-full h-full border text-text-800 border-text-600 flex items-center justify-center rounded-sm backdrop-blur-2xl bg-background/70">
+      <div className="w-full h-full border text-text-800 border-text-600 flex items-center justify-center rounded-sm relative bg-background/70">
         <GraphRenderer data={graph} />
-      </div>
+        <Link
+          href={'/graph'}
+          className="absolute bottom-1.5 z-10 right-1.5 px-2 py-2 rounded-sm bg-button-100/10 backdrop-blur-2xl hover:bg-button-100/50 transition-filter duration-300"
+        >
+          <Expand size={13}/>
+        </Link>
 
-      <div className="flex w-full justify-between">
-        <div className="flex gap-1 items-center">
+        <div className="absolute bottom-3 left-1.5 flex gap-1 items-center">
           <ControllerButton
             role='dec'
-            icon={<ChevronLeft className="w-4 h-4" />}
+            icon={<ChevronLeft size={14} />}
             onClick={() => handleDepthChange(depth - 1)}
             depth={depth}
           />
-          <p className="px-2">{depth}</p>
+          <p className="px-2 text-xs">{depth}</p>
           <ControllerButton
             role='inc'
-            icon={<ChevronLeft className="w-4 h-4 -scale-x-100" />}
+            icon={<ChevronLeft size={14} className="-scale-x-100" />}
             onClick={() => handleDepthChange(depth + 1)}
             depth={depth}
-          />
-        </div>
-        <div className="flex gap-1 items-center">
-          <ControllerButton
-            role='exp'
-            icon={<Expand className="w-4 h-4"/>}
-            onClick={handleOpenGraph}
           />
         </div>
       </div>

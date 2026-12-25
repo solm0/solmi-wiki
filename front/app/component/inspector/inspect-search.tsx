@@ -3,6 +3,7 @@
 import { Search } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
+import { maruburi } from "@/app/lib/localfont";
 
 declare global {
   interface Window { PagefindUI?: new (options: { element: HTMLElement; bundlePath: string; showImages: boolean; resetStyles: boolean; translations: Record<string, string> }) => { destroy: () => void } }
@@ -40,7 +41,7 @@ const englishTranslations = {
 // to change the search result typography and spacing.
 const pagefindTailwindClasses = {
   result: ["!py-6"],
-  title: ["!font-serif", "!text-xl", "!text-text-900"],
+  title: [`${maruburi.className}`, "!text-xl", "!text-text-900"],
   excerpt: ["!font-sans", "!leading-relaxed", "!text-text-700"],
   link: ["hover:!text-green-600"],
 };

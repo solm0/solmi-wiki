@@ -89,7 +89,7 @@ export default function NoteScrollContainer({
     <div
       id="note_wrapper"
       ref={wrapperRef}
-      className="flex-1 min-w-0 flex gap-4 pt-[40vh] text-text-900 break-normal md:break-keep overflow-y-scroll overflow-x-hidden focus:outline-0"
+      className="flex-1 w-full max-w-[47rem] min-w-0 flex pt-[40vh] text-text-900 break-normal md:break-keep overflow-y-scroll overflow-x-hidden focus:outline-0"
     >
       {children}
     </div>

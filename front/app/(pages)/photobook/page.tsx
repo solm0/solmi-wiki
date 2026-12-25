@@ -39,8 +39,7 @@ export default async function PhotobookPage() {
   return (
     <>
       <InspectorAwareInset
-        className="fixed top-0 left-0 w-full h-full flex justify-center items-center text-text-800 text-xs"
-        openClassName="md:pl-68"
+        className="relative w-full h-full flex justify-center items-center text-text-800 text-xs"
       >
         <PhotobookTimeline entries={timelineEntries} />
       </InspectorAwareInset>

@@ -19,9 +19,8 @@ export default async function TimelinePage() {
     <>
       <InspectorAwareInset
         className="w-full flex-1"
-        closedClassName="md:pl-32 md:pr-0"
       >
-        <PageScrollContainer className="flex h-full min-h-0 w-full flex-1 overflow-y-auto pl-3 pr-4">
+        <PageScrollContainer className="flex h-full min-h-0 w-full flex-1 overflow-y-auto">
           <Suspense>
             <BlogLists posts={finalPosts} />
           </Suspense>

@@ -137,11 +137,7 @@ export default function Content({
         return (
           <div
             key={idx}
-            className={
-              document.type === 'component-block' && document.component === 'carousel' || document.type === 'component-block' && document.component === 'iframe' || document.type === 'layout'
-                ? 'w-full'
-                : 'max-w-[47rem] pr-4 md:pr-7'
-            }
+            className='max-w-[47rem] pr-4 md:pr-7'
           >
             <ContentItem
               document={document}

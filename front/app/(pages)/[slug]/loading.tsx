@@ -1,4 +1,4 @@
-import { maruburi, maruburi_bold, pretendard } from "@/app/lib/localfont";
+import { maruburi, pretendard } from "@/app/lib/localfont";
 
 export default function Loading() {
   return (
@@ -9,7 +9,7 @@ export default function Loading() {
         <article
           className={`
             ${maruburi.className}
-            flex flex-col gap-12 w-full leading-[2em] font-serif px-4 md:pl-32 animate-pulse
+            flex flex-col gap-12 w-full leading-[2em] font-serif px-4 animate-pulse
           `}
         >
           <div className="h-12 w-64 rounded-sm bg-button-100" />

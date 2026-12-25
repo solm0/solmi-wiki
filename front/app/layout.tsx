@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { ThemeProvider } from "next-themes";
 import InternalLinkTooltip from "./component/internallink-tooltip";
-import Header from "./component/header/header";
 import { Suspense } from "react";
 import Inspector from "./component/inspector/inspector";
 import Script from "next/script";
 import MainContentShell from "./component/layout/MainContentShell";
+import ThemeButton from "./component/atoms/theme-button";
 
 export const metadata: Metadata = {
   title: "solmi.wiki",
@@ -32,10 +32,8 @@ export default async function RootLayout({
           strategy="afterInteractive"
         />
         <ThemeProvider disableTransitionOnChange>
+          <ThemeButton />
           <div className="flex h-screen w-full pt-0 gap-0">
-
-            {/* 헤더 */}
-            <Header />
 
             {/* 왼쪽 사이드 */}
             <Suspense>

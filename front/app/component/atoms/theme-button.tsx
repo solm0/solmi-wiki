@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from 'react';
 import { useTheme } from 'next-themes';
-import { Moon, SunMedium } from 'lucide-react';
 
 export default function ThemeButton() {
   const [mounted, setMounted] = useState(false);
@@ -26,16 +25,16 @@ export default function ThemeButton() {
 
   return (
     <button
-      className='flex h-8 w-8 items-center justify-center rounded-sm text-text-900 pointer-events-auto transition-colors duration-300 hover:text-text-700 z-10'
+      className='fixed top-4 right-4 flex h-6 w-6 items-center justify-center rounded-sm text-text-900 pointer-events-auto transition-colors duration-300 hover:text-text-700 md:top-5 md:right-5 z-80'
       onClick={handleTheme}
       id='theme-button'
       title='테마 전환'
       type='button'
     >
-      {theme === 'dark'
-        ? <Moon className='w-4 h-4 md:w-3.5 md:h-3.5' />
-        : <SunMedium className='w-4 h-4 md:w-3.5 md:h-3.5' />
-      }
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor" stroke="none" />
+      </svg>
     </button>
   )
 }

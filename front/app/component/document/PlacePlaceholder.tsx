@@ -24,7 +24,6 @@ export default function PlacePlaceholder({
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   const isToolBoxOpen = useToggleStore((s) => s.toggles['toolBox']);
-  const isMapEnabled = useToggleStore((s) => s.toggles['map']);
   const setToggle = useToggleStore(s => s.setToggle);
   
   useEffect(() => {
@@ -59,7 +58,6 @@ export default function PlacePlaceholder({
         onClick={() => {
           setClickedId(blockId);
           if (!isToolBoxOpen) setToggle('toolBox', true);
-          if (!isMapEnabled) setToggle('map', true);
         }}
         className={`-translate-x-.5 pr-3 py-1 my-3 rounded-sm duration-300 flex items-center gap-2 hover:opacity-50 transition-opacity text-sm ${pretendard.className}`}
       >

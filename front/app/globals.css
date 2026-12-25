@@ -1,6 +1,13 @@
 @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
 @import "tailwindcss";
 
+.main-content-shell { container: main-shell / inline-size; }
+.note-toolbox-aside { display: none; }
+@container main-shell (min-width: 53.25rem) {
+  .note-toolbox-aside { display: flex; }
+  .note-toolbox-trigger { display: none; }
+}
+
 @layer base {
   ul, ol {
     list-style: rehor;
@@ -168,8 +175,16 @@
   min-height: 0 !important;
 }
 
-.pagefind-ui-mount .pagefind-ui__form,
-.pagefind-ui-mount .pagefind-ui__message {
+.pagefind-ui-mount .pagefind-ui__form {
+  display: flex !important;
+  flex: 1 1 auto !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+}
+
+.pagefind-ui-mount .pagefind-ui__search-input,
+.pagefind-ui-mount .pagefind-ui__message,
+.pagefind-ui-mount .pagefind-ui__button {
   flex: 0 0 auto !important;
 }
 
@@ -183,9 +198,20 @@
 }
 
 .pagefind-ui-mount .pagefind-ui__results {
-  flex: 1 1 auto !important;
-  min-height: 0 !important;
+  flex: 0 0 auto !important;
+}
+
+.pagefind-ui-mount .pagefind-ui__results-area {
   overflow-y: auto !important;
+  margin-top: 0 !important;
+}
+
+.pagefind-ui-mount .pagefind-ui__message {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 1;
+  background: var(--color-background);
+ 
 }
 
 .pagefind-ui-mount .pagefind-ui__button {

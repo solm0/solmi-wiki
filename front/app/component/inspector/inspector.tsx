@@ -9,8 +9,12 @@ import { useToggleStore } from '../../lib/zustand/useToggleStore';
 import { Tag, KeywordsByTag, Post } from '../../lib/type';
 import GenerateChron from "../../lib/gererate-chron";
 import InspectResultList from "./inspect-result-list";
-import { usePathname, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import filterPosts from "../../lib/filter-posts";
+import { PanelLeft } from 'lucide-react';
+import { maruburi_bold } from '@/app/lib/localfont';
+import ContentModal from '../atoms/content-modal';
+import Menus from '../header/Menus';
 
 export function FilterComponents({
   children
@@ -33,14 +37,9 @@ export default function Inspector({
   tags?: Tag[];
   kwByTag?: KeywordsByTag;
 }) {
-  const initializeToggles = useToggleStore((s) => s.initializeToggles);
   const [loadedPosts, setLoadedPosts] = useState<Post[]>(posts ?? []);
   const [loadedTags, setLoadedTags] = useState<Tag[]>(tags ?? []);
   const [loadedKwByTag, setLoadedKwByTag] = useState<KeywordsByTag>(kwByTag ?? {});
-
-  useEffect(() => {
-    initializeToggles();
-  }, [initializeToggles]);
 
   useEffect(() => {
     if (posts && tags && kwByTag) return;
@@ -72,20 +71,26 @@ export default function Inspector({
 
   const isEnabled = useToggleStore((s) => s.toggles['noteInspector']);
   const setIsEnabled = useToggleStore((s) => s.setToggle);
+  const [isMobile, setIsMobile] = useState(false);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
-  const pathname = usePathname();
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 767px)');
+    const update = () => setIsMobile(media.matches);
+    const onChange = (event: MediaQueryListEvent) => {
+      setIsMobile(event.matches);
+      if (event.matches) setIsEnabled('noteInspector', false);
+    };
+    if (media.matches) setIsEnabled('noteInspector', false);
+    update();
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, [setIsEnabled]);
+
   const searchParams = useSearchParams();
   const tag = searchParams.get("tag");
   const keywords = searchParams.getAll("keyword");
   const hasActiveFilters = Boolean(tag || keywords.length > 0);
-  const hasInspectorBackground = pathname === "/map" || pathname === "/photobook";
-
-  useEffect(() => {
-    if (hasInspectorBackground) {
-      setIsEnabled('noteInspector', false);
-    }
-  }, [hasInspectorBackground, setIsEnabled]);
 
   const filteredPosts = filterPosts({ posts: GenerateChron(loadedPosts), tag, search: null, keywords });
   const finalPosts = filteredPosts;
@@ -116,31 +121,34 @@ export default function Inspector({
     }
   };
 
-  return (
-    <>
-      {/* 배경 */}
-      {isEnabled &&
-        <div
-          className='fixed top-0 left-0 w-screen h-screen z-60 opacity-50 bg-text-600 block md:hidden'
-          onClick={() => setIsEnabled('noteInspector', false)}
-        ></div>
-      }
-
+  const panel = (
       <section
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
         className={clsx(
-        "absolute md:relative left-0 md:left-auto z-70 pointer-events-none h-full flex-col mt-0 md:mt-10 items-start text-xs transition-[transform, opacity,width,margin,padding] duration-200 ease-[cubic-bezier(0.75,0.05,0.45,0.95)] gap-8",
-        isEnabled ? 'w-90 md:w-64 md:mr-7 shadow-2xl md:shadow-none translate-x-0 opacity-100 pointer-events-auto flex pl-4 md:pl-5' : 'w-0 -translate-x-88 opacity-0 pointer-events-none flex',
-        hasInspectorBackground ? 'bg-background rounded-sm' : 'bg-background md:bg-transparent'
+        'flex flex-col items-start gap-7 overflow-hidden text-xs',
+        isMobile ? 'h-full w-full px-6 pt-6' : 'relative z-70 hidden md:flex shrink-0 pl-5 pt-5 transition-[width,margin] duration-200 ease-[cubic-bezier(0.75,0.05,0.45,0.95)]',
+        !isMobile && (isEnabled ? 'w-64 mr-7' : 'w-14'),
       )}>
+
+        <div className="flex h-6 w-full shrink-0 items-center justify-between gap-2">
+          <p aria-hidden={!isEnabled} className={clsx(maruburi_bold.className, `overflow-hidden whitespace-nowrap text-xl font-bold text-text-950 transition-[opacity,visibility] duration-200`, isEnabled ? 'opacity-100' : 'opacity-0 hidden')}>
+            <span className={`${maruburi_bold.className}`}>min3rd</span>
+          </p>
+          {!isMobile && <button type="button" aria-label={isEnabled ? '노트 탐색기 닫기' : '노트 탐색기 열기'} aria-expanded={isEnabled} onClick={() => setIsEnabled('noteInspector', !isEnabled)} className="pb-0.5 text-text-900 transition-colors hover:text-text-700">
+            <PanelLeft size={15} />
+          </button>}
+        </div>
 
         {/* 필터링 */}
         <div
+          inert={!isEnabled}
+          aria-hidden={!isEnabled}
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
-          className="w-full min-h-full flex-1 flex flex-col gap-6 pt-7 md:pt-5 pointer-events-auto overflow-y-scroll overflow-x-hidden pl-1"
+          className={clsx("w-full min-h-0 flex-1 flex flex-col gap-6 overflow-y-auto overflow-x-hidden transition-[opacity,visibility] duration-200", isEnabled ? 'visible opacity-100' : 'invisible opacity-0 [transition-delay:0s,200ms]')}
         >
+          <Menus onNavigate={() => { if (isMobile) setIsEnabled('noteInspector', false); }} />
           <InspectSearch />
           
           <FilterComponents>
@@ -154,7 +162,7 @@ export default function Inspector({
 
           {/* 결과 */}
           {hasActiveFilters && (
-            <div className='flex flex-col gap-1 w-full overflow-hidden items-start select-none pb-8'>
+            <div className='flex flex-col gap-1 w-full overflow-hidden items-start select-none'>
               <label
                 className='flex items-center gap-2 text-text-700'
               >
@@ -174,6 +182,9 @@ export default function Inspector({
           )}
         </div>
       </section>
-    </>
-  )
+  );
+  return isMobile ? <>
+    <button type="button" aria-label="노트 탐색기 열기" aria-expanded={isEnabled} onClick={() => setIsEnabled('noteInspector', true)} className="absolute left-4 top-4 w-6 h-6 justify-items-center-safe z-70 text-text-900 hover:text-text-700"><PanelLeft size={15} /></button>
+    {isEnabled && <ContentModal label="노트 탐색기" onClose={() => setIsEnabled('noteInspector', false)}>{panel}</ContentModal>}
+  </> : panel;
 }

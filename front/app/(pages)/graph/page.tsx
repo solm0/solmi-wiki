@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import GlobalGraphRenderer from "../../component/hyperlink-map/graph-global-renderer";
 import { Suspense } from "react";
-import BackButton from "../../component/atoms/back-button";
 import ToolBox from "@/app/component/hyperlink-map/ToolBox";
 
 export const metadata: Metadata = {
@@ -15,7 +14,6 @@ export default async function GraphPage() {
       <div className="fixed top-0 left-0 w-full h-full flex justify-center items-center">
         <Suspense fallback={<div>로딩 중</div>}>
           <GlobalGraphRenderer />
-          <BackButton />
         </Suspense>
       </div>
 
