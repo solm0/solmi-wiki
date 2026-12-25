@@ -11,7 +11,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { Asterisk, AlignCenter, AlignLeft, AlignRight, Bold, ChevronDown, Code2, Ellipsis, Expand, FileSymlink, GripHorizontal, Heading, Italic, Link as LinkIcon, Link2Off, List, ListOrdered, Minimize2, Quote, Strikethrough, Subscript as SubscriptIcon, Superscript as SuperscriptIcon, Underline as UnderlineIcon } from "lucide-react";
+import { Asterisk, AlignCenter, AlignLeft, AlignRight, Bold, BracesSigma, ChevronDown, Code2, DiagramFlowHorizontal, Expand, FileSymlink, GripHorizontal, Heading, Italic, Link as LinkIcon, Link2Off, List, ListOrdered, Minimize2, Quote, Strikethrough, Subscript as SubscriptIcon, Superscript as SuperscriptIcon, Underline as UnderlineIcon } from "lucide-react";
 import { type FocusEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { isValidUrl } from "@/lib/editor-validation";
 import { linkableBlocks, type LinkableBlock } from "@/lib/internal-links";
@@ -20,6 +20,8 @@ import { blockIds, FootnoteReference, InternalLink } from "./internal-link-exten
 import { PostCombobox } from "./post-combobox";
 import { ComboboxDropdown, SingleCombobox, type EnhancedComboboxOption } from "./single-combobox";
 import { ContentModal } from "./content-modal";
+import { EditorSlashMenu, matchingSlashCommands, type SlashCommand, type SlashPopover } from "./editor-slash-menu";
+import { EditorMoreMenu } from "./editor-more-menu";
 import type { ContentFieldError, ContentErrorTarget } from "@/lib/content-errors";
 
 type DocumentValue = {
@@ -35,7 +37,6 @@ type LinkPopover = {
   position: { left: number; top: number };
   existing: boolean;
 };
-type SlashPopover = { query: string; from: number; position: { left: number; top: number } };
 type InternalLinkPopover = {
   position: { left: number; top: number };
   sourceBlockId?: string;
@@ -99,6 +100,8 @@ const editableNodeTypes = new Set([
   "horizontalRule",
   "text",
   "codeBlock",
+  "mermaid",
+  "latex",
   "quote",
   "quoteAttribution",
   "notice",
@@ -111,7 +114,7 @@ const editableNodeTypes = new Set([
 ]);
 const blockNodeTypes = new Set([
   "paragraph", "heading", "bulletList", "orderedList", "listItem", "blockquote", "horizontalRule",
-  "codeBlock", "quote", "quoteAttribution", "notice", "carousel", "embed", "componentPreview", "place", "layout", "layoutArea",
+  "codeBlock", "mermaid", "latex", "quote", "quoteAttribution", "notice", "carousel", "embed", "componentPreview", "place", "layout", "layoutArea",
 ]);
 const editableMarks = new Set([
   "bold",
@@ -135,6 +138,8 @@ const toolbarIcons: Record<string, ReactNode> = {
   heading: <Heading />,
   "internal link": <FileSymlink />,
   footnote: <Asterisk />,
+  mermaid: <DiagramFlowHorizontal />,
+  latex: <BracesSigma />,
 };
 
 function footnoteReferenceCounts(value: unknown, counts = new Map<string, number>()) {
@@ -200,7 +205,7 @@ function editableDocument(value: DocumentValue) {
             ? { blockId: preservedBlockId, start: node.attrs?.start ?? 1 }
             : ["bulletList", "listItem", "blockquote", "horizontalRule"].includes(node.type)
               ? { blockId: preservedBlockId }
-            : ["codeBlock", "notice", "carousel", "embed", "componentPreview", "place", "layout", "layoutArea"].includes(node.type)
+            : ["codeBlock", "mermaid", "latex", "notice", "carousel", "embed", "componentPreview", "place", "layout", "layoutArea"].includes(node.type)
               ? { ...node.attrs, blockId: preservedBlockId }
               : node.type === "quote"
                 ? { blockId: preservedBlockId }
@@ -571,8 +576,18 @@ export function ContentEditor({
     publishFootnotes(next);
     setFootnotePopover((current) => current?.footnoteId === id ? { ...current, footnoteId: undefined } : current);
   };
-  const insertBlock = (type: "codeBlock" | "quote" | "notice" | "carousel" | "embed" | "componentPreview" | "place" | "layout") => {
-    const content = type === "codeBlock" ? { type, attrs: { blockId: crypto.randomUUID() } }
+  const insertBlock = (type: SlashCommand) => {
+    if (type === "blockquote" || type === "horizontalRule") {
+      const chain = editor.chain().focus();
+      if (slashPopover) chain.deleteRange({ from: slashPopover.from, to: editor.state.selection.from });
+      if (type === "blockquote") chain.toggleBlockquote().run();
+      else chain.setHorizontalRule().run();
+      setSlashPopover(null);
+      setToolbarMenu(null);
+      setToolbarMenuPosition(null);
+      return;
+    }
+    const content = ["codeBlock", "mermaid", "latex"].includes(type) ? { type, attrs: { blockId: crypto.randomUUID() } }
       : type === "quote" ? { type, attrs: { blockId: crypto.randomUUID() }, content: [{ type: "paragraph" }, { type: "quoteAttribution" }] }
       : type === "notice" ? { type, attrs: { blockId: crypto.randomUUID(), intent: "info" }, content: [{ type: "paragraph" }] }
       : type === "carousel" ? { type, attrs: { blockId: crypto.randomUUID(), items: [] } }
@@ -791,6 +806,8 @@ export function ContentEditor({
         )}
         <button type="button" className={`internal-link-button${editor.isActive("internalLink") ? " active" : ""}`} data-tooltip="internal link" aria-label="internal link" onMouseDown={(event) => { event.preventDefault(); openInternalLinkPopover(); }} {...toolbarTooltipProps("internal link")}><FileSymlink /></button>
         {button("footnote", openFootnotePopover, editor.isActive("footnoteReference"))}
+        {button("mermaid", () => insertBlock("mermaid"), editor.isActive("mermaid"))}
+        {button("latex", () => insertBlock("latex"), editor.isActive("latex"))}
         <div className="toolbar-menu"><button type="button" data-tooltip="list" aria-label="list" className={editor.isActive("bulletList") || editor.isActive("orderedList") || toolbarMenu === "list" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); toggleToolbarMenu("list", event.currentTarget); }} {...toolbarTooltipProps("list")}><List /><ChevronDown className="toolbar-chevron" /></button>{toolbarMenu === "list" && <div className="toolbar-dropdown" style={toolbarMenuPosition ?? undefined}>{menuItem("Bullet list", () => editor.chain().focus().toggleBulletList().run())}{menuItem("Ordered list", () => editor.chain().focus().toggleOrderedList().run())}</div>}</div>
         {button(
           "subscript",
@@ -811,7 +828,7 @@ export function ContentEditor({
           editor.chain().focus().setHorizontalRule().run(),
         )}
         </div><div className="toolbar-group toolbar-fixed"><div className="toolbar-menu"><button type="button" data-tooltip="text align" aria-label="text align" className={toolbarMenu === "align" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); toggleToolbarMenu("align", event.currentTarget); }} {...toolbarTooltipProps("text align")}><AlignLeft /><ChevronDown className="toolbar-chevron" /></button>{toolbarMenu === "align" && <div className="toolbar-dropdown toolbar-icon-dropdown" style={toolbarMenuPosition ?? undefined}>{button("align left", () => editor.chain().focus().setTextAlign("left").run(), editor.getAttributes("paragraph").textAlign === "left")}{button("align center", () => editor.chain().focus().setTextAlign("center").run(), editor.getAttributes("paragraph").textAlign === "center")}{button("align right", () => editor.chain().focus().setTextAlign("right").run(), editor.getAttributes("paragraph").textAlign === "right")}</div>}</div></div><div className="toolbar-group toolbar-fixed">
-        <div className="toolbar-menu"><button type="button" data-tooltip="more" aria-label="more" className={toolbarMenu === "more" ? "active" : ""} onMouseDown={(event) => { event.preventDefault(); toggleToolbarMenu("more", event.currentTarget); }} {...toolbarTooltipProps("more")}><Ellipsis /></button>{toolbarMenu === "more" && <div className="toolbar-dropdown" style={toolbarMenuPosition ?? undefined}>{menuItem("Code block", () => insertBlock("codeBlock"))}{menuItem("Place", () => insertBlock("place"))}{menuItem("Quote", () => insertBlock("quote"))}{menuItem("Notice", () => insertBlock("notice"))}{menuItem("Carousel", () => insertBlock("carousel"))}{menuItem("Embed", () => insertBlock("embed"))}{menuItem("Component preview", () => insertBlock("componentPreview"))}{menuItem("Layout", () => insertBlock("layout"))}</div>}</div></div>
+        <EditorMoreMenu open={toolbarMenu === "more"} position={toolbarMenuPosition} onToggle={(button) => toggleToolbarMenu("more", button)} onSelect={insertBlock} tooltipProps={toolbarTooltipProps("more")} /></div>
       </div>}
       {expanded && headings.length > 0 && <aside className="group/toc absolute right-4 top-16 z-11" aria-label="Table of contents"><div className="flex flex-col items-end gap-3 rounded-[.35rem] bg-white/80 p-1 backdrop-blur-sm group-hover/toc:hidden">{headings.map((heading) => <button key={heading.id} type="button" aria-label={heading.label} onClick={() => goToHeading(heading)} className={`h-0.5 rounded-full transition-colors duration-200 ${heading.level === 2 ? "w-5" : heading.level === 3 ? "mr-2 w-3" : "mr-4 w-2"} ${activeHeading === heading.id ? "bg-[#057249]" : "bg-[#dfe2e5]"}`} />)}</div><div className="hidden group-hover/toc:block"><ComboboxDropdown className="!static !mt-0 w-56 shadow-[0_12px_30px_#1d29391c]" options={headings.map((heading) => ({ id: heading.id, label: heading.label, detail: `H${heading.level}` }))} onChange={(id) => { const heading = headings.find((item) => item.id === id); if (heading) goToHeading(heading); }} /></div></aside>}
       <div className="content-scroll-area" ref={contentScrollRef} data-scroll-version={scrollVersion}>
@@ -819,11 +836,10 @@ export function ContentEditor({
           editor={editor}
           onKeyDownCapture={(event) => {
             if (!slashPopover || event.key !== "Enter") return;
-            const first = (["codeBlock", "place", "quote", "notice", "carousel", "embed", "componentPreview", "layout"] as const)
-              .find((item) => item.toLowerCase().includes(slashPopover.query));
+            const first = matchingSlashCommands(slashPopover.query)[0];
             if (!first) return;
             event.preventDefault();
-            insertBlock(first);
+            insertBlock(first.type);
           }}
           onDrop={(event) => {
             const target = event.target as HTMLElement;
@@ -852,7 +868,7 @@ export function ContentEditor({
       </div>
       <button type="button" className="content-expand" aria-label={expanded ? "Reduce content editor" : "Expand content editor"} onClick={() => setExpanded((value) => !value)}>{expanded ? <Minimize2 size={17} /> : <Expand size={17} />}</button>
       {!expanded && <button type="button" className="content-resize" aria-label="Resize content editor" onPointerDown={startResize}><GripHorizontal size={18} /></button>}
-      {slashPopover && <div className="slash-popover" style={{ left: slashPopover.position.left, top: slashPopover.position.top }} role="listbox">{(["codeBlock", "place", "quote", "notice", "carousel", "embed", "componentPreview", "layout"] as const).filter((item) => item.toLowerCase().includes(slashPopover.query)).map((item, index) => <button type="button" className={index === 0 ? "active" : ""} key={item} onMouseDown={(event) => { event.preventDefault(); insertBlock(item); }}>{item === "codeBlock" ? "Code block" : item === "componentPreview" ? "Component preview" : item[0].toUpperCase() + item.slice(1)}</button>)}</div>}
+      {slashPopover && <EditorSlashMenu popover={slashPopover} onSelect={insertBlock} />}
       {linkPopover && (
         <div
           ref={popoverRef}

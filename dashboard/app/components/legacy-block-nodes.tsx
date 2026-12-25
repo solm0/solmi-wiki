@@ -10,7 +10,7 @@ import {
   type ReactNodeViewProps,
 } from "@tiptap/react";
 import type { ComponentType, ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Pencil, Plus, X } from "lucide-react";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, horizontalListSortingStrategy, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
@@ -120,8 +120,42 @@ function TextComponent({ children, ...props }: ViewProps & { children: ReactNode
   }}>{children}</NodeViewWrapper>;
 }
 
+function CodeInput() {
+  return <pre className="code-editor"><NodeViewContent className="code-content" /></pre>;
+}
 function CodeView(props: ViewProps) {
-  return <TextComponent {...props}><pre className="code-editor"><NodeViewContent className="code-content" /></pre></TextComponent>;
+  return <TextComponent {...props}><CodeInput /></TextComponent>;
+}
+function MermaidPreview({ source }: { source: string }) {
+  const id = useId().replace(/:/g, "");
+  const [svg, setSvg] = useState("");
+  useEffect(() => {
+    let active = true;
+    if (!source.trim()) { setSvg(""); return; }
+    import("mermaid").then(({ default: mermaid }) => {
+      mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });
+      return mermaid.render(`mermaid-${id}`, source);
+    }).then(({ svg }) => { if (active) setSvg(svg); }).catch(() => { if (active) setSvg(""); });
+    return () => { active = false; };
+  }, [id, source]);
+  return <div className="syntax-preview mermaid-preview" contentEditable={false} dangerouslySetInnerHTML={{ __html: svg }} />;
+}
+function LatexPreview({ source }: { source: string }) {
+  const [html, setHtml] = useState("");
+  useEffect(() => {
+    let active = true;
+    if (!source.trim()) { setHtml(""); return; }
+    import("katex").then(({ default: katex }) => {
+      if (!active) return;
+      setHtml(katex.renderToString(source, { displayMode: true, throwOnError: false }));
+    });
+    return () => { active = false; };
+  }, [source]);
+  return <div className="syntax-preview latex-preview" contentEditable={false} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+function SyntaxView({ kind, ...props }: ViewProps & { kind: "mermaid" | "latex" }) {
+  const source = props.node.textContent;
+  return <TextComponent {...props}><CodeInput />{kind === "mermaid" ? <MermaidPreview source={source} /> : <LatexPreview source={source} />}</TextComponent>;
 }
 function QuoteView(props: ViewProps) {
   return <TextComponent {...props}><blockquote><NodeViewContent /></blockquote></TextComponent>;
@@ -334,6 +368,8 @@ function block(name: string, content: string, component: ComponentType<ViewProps
 }
 
 export const CodeBlockNode = Node.create({ name: "codeBlock", group: "block", content: "text*", isolating: true, defining: true, selectable: true, draggable: false, code: true, whitespace: "pre", addAttributes: () => ({ blockId: { default: null } }), parseHTML: () => [{ tag: 'div[data-type="codeBlock"]' }], renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes({ "data-type": "codeBlock" }, HTMLAttributes), 0], addNodeView: () => ReactNodeViewRenderer(CodeView) });
+export const MermaidBlockNode = Node.create({ name: "mermaid", group: "block", content: "text*", isolating: true, defining: true, selectable: true, draggable: false, code: true, whitespace: "pre", addAttributes: () => ({ blockId: { default: null } }), parseHTML: () => [{ tag: 'div[data-type="mermaid"]' }], renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes({ "data-type": "mermaid" }, HTMLAttributes), 0], addNodeView: () => ReactNodeViewRenderer((props) => <SyntaxView {...props} kind="mermaid" />) });
+export const LatexBlockNode = Node.create({ name: "latex", group: "block", content: "text*", isolating: true, defining: true, selectable: true, draggable: false, code: true, whitespace: "pre", addAttributes: () => ({ blockId: { default: null } }), parseHTML: () => [{ tag: 'div[data-type="latex"]' }], renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes({ "data-type": "latex" }, HTMLAttributes), 0], addNodeView: () => ReactNodeViewRenderer((props) => <SyntaxView {...props} kind="latex" />) });
 export const QuoteBlockNode = block("quote", "block+ quoteAttribution", QuoteView, { blockId: { default: null } });
 export const QuoteAttributionNode = Node.create({ name: "quoteAttribution", content: "inline*", defining: true, parseHTML: () => [{ tag: 'span[data-type="quote-attribution"]' }], renderHTML: ({ HTMLAttributes }) => ["span", mergeAttributes({ "data-type": "quote-attribution" }, HTMLAttributes), 0], addNodeView: () => ReactNodeViewRenderer(QuoteAttributionView) });
 export const NoticeBlockNode = block("notice", "block+", NoticeView, { blockId: { default: null }, intent: { default: "info" } });
@@ -343,19 +379,19 @@ export const ComponentPreviewBlockNode = block("componentPreview", "", Component
 export const LayoutAreaNode = Node.create({ name: "layoutArea", content: "block+", defining: true, addAttributes: () => ({ blockId: { default: null } }), parseHTML: () => [{ tag: "div[data-type=layout-area]" }], renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes({ "data-type": "layout-area" }, HTMLAttributes), 0], addNodeView: () => ReactNodeViewRenderer(AreaView) });
 export const LayoutBlockNode = block("layout", "layoutArea+", LayoutView, { blockId: { default: null }, columns: { default: [1, 1] } });
 export const PlaceBlockNode = Node.create({ name: "place", group: "block", atom: true, isolating: true, defining: true, selectable: true, draggable: false, addAttributes: () => ({ blockId: { default: null }, placeId: { default: null } }), parseHTML: () => [{ tag: 'div[data-type="place"]' }], renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes({ "data-type": "place" }, HTMLAttributes)], addNodeView: () => ReactNodeViewRenderer(PlaceView) });
-const selectableComponentNames = new Set(["codeBlock", "quote", "notice", "carousel", "embed", "componentPreview", "place", "layout"]);
+const selectableComponentNames = new Set(["codeBlock", "mermaid", "latex", "quote", "notice", "carousel", "embed", "componentPreview", "place", "layout"]);
 const componentKeyboard = Extension.create({
   name: "componentKeyboard",
   addProseMirrorPlugins() {
     return [new Plugin({
       props: {
         handleKeyDown(view, event) {
-          if (event.key === "Enter" && view.state.selection.$from.parent.type.name === "codeBlock") {
+          if (event.key === "Enter" && ["codeBlock", "mermaid", "latex"].includes(view.state.selection.$from.parent.type.name)) {
             event.preventDefault();
             view.dispatch(view.state.tr.insertText("\n").scrollIntoView());
             return true;
           }
-          if (event.key === "Tab" && view.state.selection.$from.parent.type.name === "codeBlock") {
+          if (event.key === "Tab" && ["codeBlock", "mermaid", "latex"].includes(view.state.selection.$from.parent.type.name)) {
             event.preventDefault();
             view.dispatch(view.state.tr.insertText("\t").scrollIntoView());
             return true;
@@ -370,4 +406,4 @@ const componentKeyboard = Extension.create({
     })];
   },
 });
-export const legacyBlockExtensions = [CodeBlockNode, QuoteBlockNode, QuoteAttributionNode, NoticeBlockNode, CarouselBlockNode, EmbedBlockNode, ComponentPreviewBlockNode, LayoutAreaNode, LayoutBlockNode, PlaceBlockNode, componentKeyboard];
+export const legacyBlockExtensions = [CodeBlockNode, MermaidBlockNode, LatexBlockNode, QuoteBlockNode, QuoteAttributionNode, NoticeBlockNode, CarouselBlockNode, EmbedBlockNode, ComponentPreviewBlockNode, LayoutAreaNode, LayoutBlockNode, PlaceBlockNode, componentKeyboard];

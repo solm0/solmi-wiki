@@ -47,8 +47,21 @@ export default function ToolBox({ post }: { post?: Post }) {
       <aside ref={asideRef} className="note-toolbox-aside h-[calc(100%-1.5rem)] w-76 shrink-0 flex-col overflow-hidden">
         {wide && <ToolBoxContent post={post} />}
       </aside>
-      <button type="button" aria-label="도구 상자 열기" onClick={() => setToggle('toolBox', true)} className="note-toolbox-trigger fixed right-12 top-4 z-60 grid size-6 place-items-center rounded-sm text-text-900 hover:text-text-700 md:right-13 md:top-5"><Ellipsis size={18} /></button>
-      {!wide && isOpen && <ContentModal label="도구 상자" onClose={() => setToggle('toolBox', false)}><div className="flex min-h-0 flex-1 overflow-hidden px-6 md:p-4"><ToolBoxContent post={post} /></div></ContentModal>}
+      <button
+        type="button"
+        aria-label="도구 상자 열기"
+        onClick={() => setToggle('toolBox', true)}
+        className="note-toolbox-trigger fixed right-14 top-4 md:top-5 z-60 grid size-6 place-items-center text-text-900 hover:text-text-700 transition-colors"
+      >
+        <Ellipsis size={18} />
+      </button>
+
+      {!wide && isOpen && 
+        <ContentModal label="도구 상자" onClose={() => setToggle('toolBox', false)}>
+          <div className="flex min-h-0 flex-1 overflow-hidden px-6 md:p-4">
+            <ToolBoxContent post={post} />
+          </div>
+        </ContentModal>}
     </div>
   );
 }

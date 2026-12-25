@@ -110,7 +110,6 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       label: "Parent post",
       type: "parentPost",
       width: "full",
-      readOnly: true,
     },
     {
       key: "childIds",

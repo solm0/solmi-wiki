@@ -20,14 +20,10 @@ export default function Metadata({
   return (
     <section className={`relative ${pretendard.className} flex gap-3 flex-col items-start w-full h-auto text-text-900 text-xs px-4 py-3 rounded-sm -left-4`}>
       <p>{year}.{month}.{day}</p>
-      <div className="flex items-center gap-2">
-        {post.tags && <div className="flex gap-3 items-start"><InspectTag tags={[post.tags]} forceActive /></div>}
+      <div className="flex gap-1 flex-wrap h-auto">
+        {post.tags && <div className="flex gap-3 items-start pr-1"><InspectTag tags={[post.tags]} forceActive /></div>}
         {post.keywords?.length > 1 &&
-          <div className="flex gap-3 items-start">
-            <div className="flex gap-1 flex-wrap h-auto">
-              <ParamKwButton keywords={keywords} />
-            </div>
-          </div>
+          <ParamKwButton keywords={keywords} />
         }
       </div>
     </section>

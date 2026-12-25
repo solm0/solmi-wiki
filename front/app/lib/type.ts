@@ -141,6 +141,8 @@ export type RichTextNode =
   | UnorderedListNode
   | LayoutNode
   | CodeBlockNode
+  | MermaidNode
+  | LatexNode
   | NoticeNode
   | QuoteNode
   | InternalLinkComponentNode
@@ -230,6 +232,18 @@ export type CodeBlockNode = {
     children: FormattedText[] | ParagraphNode[],
   }[],
   component: 'codeBlock',
+}
+
+export type MermaidNode = {
+  type: 'component-block',
+  component: 'mermaid',
+  children: { type: 'component-inline-prop', children: FormattedText[] }[],
+}
+
+export type LatexNode = {
+  type: 'component-block',
+  component: 'latex',
+  children: { type: 'component-inline-prop', children: FormattedText[] }[],
 }
 
 export type Intent = 'info' | 'warning' | 'error' | 'success';

@@ -25,6 +25,7 @@ export function SingleCombobox({
   placeholder,
   onChange,
   onQueryChange,
+  onSelectedClick,
   selectOnly = false,
 }: {
   options: EnhancedComboboxOption[];
@@ -32,6 +33,8 @@ export function SingleCombobox({
   placeholder: string;
   onChange: (id?: string) => void;
   onQueryChange?: (query: string) => void;
+  /** Lets relationship fields retain navigation from a selected value. */
+  onSelectedClick?: () => void;
   /** Reuses the dashboard's existing option-menu treatment for fixed choices. */
   selectOnly?: boolean;
 }) {
@@ -48,7 +51,7 @@ export function SingleCombobox({
     return () => document.removeEventListener("mousedown", close);
   }, []);
   return <div className="internal-combobox" ref={root}>
-    {selectOnly ? <button type="button" className={`internal-combobox-selected ${control} flex items-center justify-between text-left focus:border-[#00b975] focus:outline-none focus:ring-3 focus:ring-[#00b975]/22`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((current) => !current)}><span>{selected?.label ?? placeholder}</span><ChevronDown size={17} aria-hidden="true" /></button> : selected ? <div className={`internal-combobox-selected ${control} flex items-center justify-between`}><span>{selected.label}</span><IconButton aria-label={`Clear selected ${placeholder}`} onClick={() => { setQuery(""); onChange(); }}><X size={17} /></IconButton></div> : <input className={input} value={query} placeholder={placeholder} onFocus={() => { setOpen(true); onQueryChange?.(query); }} onChange={(event) => { setQuery(event.target.value); setOpen(true); onQueryChange?.(event.target.value); }} />}
+    {selectOnly ? <button type="button" className={`internal-combobox-selected ${control} flex items-center justify-between text-left focus:border-[#00b975] focus:outline-none focus:ring-3 focus:ring-[#00b975]/22`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((current) => !current)}><span>{selected?.label ?? placeholder}</span><ChevronDown size={17} aria-hidden="true" /></button> : selected ? <div className={`internal-combobox-selected ${control} flex items-center justify-between`}><span className="min-w-0 flex-1 truncate" role={onSelectedClick ? "button" : undefined} tabIndex={onSelectedClick ? 0 : undefined} onClick={onSelectedClick} onKeyDown={(event) => { if (onSelectedClick && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onSelectedClick(); } }}>{selected.label}</span><IconButton aria-label={`Clear selected ${placeholder}`} onClick={(event) => { event.stopPropagation(); setQuery(""); onChange(); }}><X size={17} /></IconButton></div> : <input className={input} value={query} placeholder={placeholder} onFocus={() => { setOpen(true); onQueryChange?.(query); }} onChange={(event) => { setQuery(event.target.value); setOpen(true); onQueryChange?.(event.target.value); }} />}
     {open && (selectOnly || !selected) && <ComboboxDropdown options={visible} onChange={(id) => { setQuery(""); setOpen(false); onChange(id); }} />}
   </div>;
 }

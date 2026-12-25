@@ -21,14 +21,14 @@ export function Sidebar({
 }) {
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
-    const media = matchMedia("(max-width: 720px)");
+    const media = matchMedia("(max-width: 767px)");
     const update = () => setCollapsed(media.matches);
     update();
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
   return (
-      <aside className={`fixed inset-y-0 left-0 z-20 flex w-[calc(100dvw-4rem)] flex-col overflow-hidden border-r border-[#dfe2e5] bg-white text-[#394a54] transition-transform duration-200 md:static md:z-auto md:w-60 md:translate-x-0 ${collapsed ? "-translate-x-full md:w-16" : "translate-x-0"}`}>
+      <aside className={`fixed inset-y-0 left-0 z-20 flex flex-col overflow-hidden border-r border-[#dfe2e5] bg-white text-[#394a54] transition-[width] duration-200 md:static md:z-auto ${collapsed ? "h-16 w-16 border-0 md:h-auto md:border-r" : "w-[calc(100dvw-4rem)] md:w-60"}`}>
         <div className="flex h-16 items-center justify-between gap-2 border-b border-[#dfe2e5] px-3">
           {!collapsed && <strong className="ml-3">min3rd</strong>}
           <button
@@ -39,14 +39,14 @@ export function Sidebar({
             <PanelLeft size={18} />
           </button>
         </div>
-        <nav className={`grid gap-1 p-3 ${collapsed ? "md:px-2" : ""}`}>
+        <nav className={`grid gap-1 p-3 ${collapsed ? "hidden md:grid md:px-2" : ""}`}>
           {links.map(([key, label]) => (
             <Link
               className={`flex items-center gap-2 rounded-[.45rem] px-3 py-2 text-sm whitespace-nowrap transition-colors hover:bg-[#e9f8f1] ${key === active ? "bg-[#e9f8f1] text-[#057249]" : ""} ${collapsed ? "md:grid md:place-items-center md:px-0" : ""}`}
               href={`/${key}`}
               key={key}
               onClick={(event) => {
-                if (matchMedia("(max-width: 720px)").matches)
+                if (matchMedia("(max-width: 767px)").matches)
                   setCollapsed(true);
                 if (!onNavigate) return;
                 event.preventDefault();

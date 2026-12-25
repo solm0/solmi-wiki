@@ -457,6 +457,29 @@ async function validateChildren(client: PoolClient, postId: string, childIds: st
   return [];
 }
 
+function parentPostId(value: Item["parentPost"]): string | null {
+  return value && typeof value === "object" && typeof value.id === "string" && value.id ? value.id : null;
+}
+
+async function validateParentPost(client: PoolClient, postId: string, parentId: string | null): Promise<FieldError[]> {
+  if (!parentId) return [];
+  if (parentId === postId) return [{ field: "parentPost", message: "A post cannot be its own parent." }];
+  const parent = await client.query<{ id: string }>('SELECT "id" FROM "Post" WHERE "id"=$1', [parentId]);
+  if (!parent.rows.length) return [{ field: "parentPost", message: "The selected parent post no longer exists." }];
+  const ancestors = await client.query<{ id: string }>(
+    `WITH RECURSIVE chain AS (
+      SELECT "id", "parentPostId" FROM "Post" WHERE "id"=$1
+      UNION ALL
+      SELECT parent."id", parent."parentPostId"
+      FROM "Post" parent JOIN chain ON parent."id"=chain."parentPostId"
+    ) SELECT "id" FROM chain`,
+    [parentId],
+  );
+  if (ancestors.rows.some((row) => row.id === postId))
+    return [{ field: "parentPost", message: "A descendant post cannot be selected as this post's parent." }];
+  return [];
+}
+
 async function syncPostChildren(client: PoolClient, postId: string, childIds: string[]) {
   const uniqueIds = [...new Set(childIds)];
   await client.query(
@@ -468,6 +491,20 @@ async function syncPostChildren(client: PoolClient, postId: string, childIds: st
       'UPDATE "Post" SET "parentPostId"=$1, "childOrder"=$2 WHERE "id"=$3',
       [postId, childOrder, childId],
     );
+}
+
+async function syncPostParent(client: PoolClient, postId: string, parentId: string | null) {
+  if (!parentId) {
+    await client.query('UPDATE "Post" SET "parentPostId"=NULL, "childOrder"=NULL WHERE "id"=$1', [postId]);
+    return;
+  }
+  await client.query(
+    `UPDATE "Post" SET "parentPostId"=$1, "childOrder"=CASE
+      WHEN "parentPostId"=$1 THEN "childOrder"
+      ELSE COALESCE((SELECT MAX("childOrder") + 1 FROM "Post" WHERE "parentPostId"=$1), 0)
+    END WHERE "id"=$2`,
+    [parentId, postId],
+  );
 }
 
 async function syncPostKeywords(
@@ -501,6 +538,8 @@ async function writePost(item: Item, id?: string): Promise<WriteResult> {
   const postId = id ?? randomUUID();
   try {
     await client.query("BEGIN");
+    // Hierarchy writes must be serialized so two concurrent valid edits cannot create a cycle.
+    await client.query("SELECT pg_advisory_xact_lock(42684301)");
     const values = [
       item.title!.trim(),
       new Date(item.publishedAt!).toISOString(),
@@ -527,6 +566,11 @@ async function writePost(item: Item, id?: string): Promise<WriteResult> {
     if (childErrors.length) {
       await client.query("ROLLBACK");
       return { errors: childErrors };
+    }
+    const parentErrors = await validateParentPost(client, postId, parentPostId(item.parentPost));
+    if (parentErrors.length) {
+      await client.query("ROLLBACK");
+      return { errors: parentErrors };
     }
     const internalLinkErrors = await validateInternalLinks(client, postId, content);
     if (internalLinkErrors.length) {
@@ -558,6 +602,7 @@ async function writePost(item: Item, id?: string): Promise<WriteResult> {
     );
     await syncPostKeywords(client, postId, content);
     await syncPostChildren(client, postId, item.childIds ?? []);
+    await syncPostParent(client, postId, parentPostId(item.parentPost));
     await client.query('DELETE FROM "_Place_posts" WHERE "B"=$1', [postId]);
     for (const placeId of [...new Set(placeIdsInContent(content))])
       await client.query(

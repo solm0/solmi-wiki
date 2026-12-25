@@ -1,5 +1,6 @@
 @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
 @import "tailwindcss";
+@import "katex/dist/katex.min.css";
 
 .main-content-shell { container: main-shell / inline-size; }
 .note-toolbox-aside { display: none; }

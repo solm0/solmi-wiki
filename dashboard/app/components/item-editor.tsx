@@ -9,6 +9,7 @@ import { RelationshipSelector } from "./relationship-selector";
 import { CloudinaryThumbnailPicker } from "./cloudinary-thumbnail-picker";
 import { Sidebar } from "./sidebar";
 import { PostChildrenSortable } from "./post-children-sortable";
+import { SingleCombobox, type ComboboxOption } from "./single-combobox";
 import { button, dangerButton, primaryButton } from "./ui";
 import {
   editorSchemas,
@@ -466,6 +467,21 @@ function SchemaField({
   resetToken: number;
   readOnly?: boolean;
 }) {
+  const parent = draft.parentPost as { id: string; label: string } | null | undefined;
+  const [parentOptions, setParentOptions] = useState<ComboboxOption[]>(() => parent ? [parent] : []);
+  useEffect(() => {
+    if (!parent || parentOptions.some((option) => option.id === parent.id)) return;
+    setParentOptions((current) => [parent, ...current]);
+  }, [parent?.id, parent?.label]);
+  const loadParentOptions = (query = "") => {
+    fetch(`/api/relations?type=Post&q=${encodeURIComponent(query)}`)
+      .then((response) => response.ok ? response.json() : [])
+      .then((items: ComboboxOption[]) => setParentOptions((current) => [
+        ...items,
+        ...current.filter((option) => !items.some((item) => item.id === option.id)),
+      ]))
+      .catch(() => {});
+  };
   const blockHover = readOnly
     ? { onMouseOverCapture: (event: React.MouseEvent) => event.stopPropagation() }
     : {};
@@ -500,8 +516,7 @@ function SchemaField({
       error={error}
     />;
   if (field.type === "parentPost") {
-    const parent = draft.parentPost as { id: string; label: string } | null | undefined;
-    return <div className="field parent-post-field"><span>{field.label}</span>{parent ? <button type="button" className="parent-post-button" title={parent.label} onClick={() => onNavigate(`/posts/${parent.id}`)}><span>{parent.label}</span></button> : <p className="relationship-empty">This post has no parent post.</p>}</div>;
+    return <div className="field parent-post-field"><span>{field.label}</span><SingleCombobox options={parentOptions} selectedId={parent?.id} placeholder="Search posts" onQueryChange={loadParentOptions} onChange={(id) => set(field.key, id ? parentOptions.find((option) => option.id === id) ?? null : null)} onSelectedClick={parent ? () => onNavigate(`/posts/${parent.id}`) : undefined} />{error && <small className="field-error">{error}</small>}</div>;
   }
   if (field.type === "relationship" && field.relation) {
     const raw = draft[field.key];

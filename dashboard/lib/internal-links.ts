@@ -20,7 +20,7 @@ export type LinkableBlock = {
 
 const linkableTypes = new Set([
   "paragraph", "heading", "bulletList", "orderedList", "blockquote",
-  "horizontalRule", "codeBlock", "quote", "notice", "carousel", "embed",
+  "horizontalRule", "codeBlock", "mermaid", "latex", "quote", "notice", "carousel", "embed",
   "componentPreview", "layout",
 ]);
 

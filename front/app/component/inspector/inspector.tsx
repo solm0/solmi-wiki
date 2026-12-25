@@ -184,7 +184,7 @@ export default function Inspector({
       </section>
   );
   return isMobile ? <>
-    <button type="button" aria-label="노트 탐색기 열기" aria-expanded={isEnabled} onClick={() => setIsEnabled('noteInspector', true)} className="absolute left-4 top-4 w-6 h-6 justify-items-center-safe z-70 text-text-900 hover:text-text-700"><PanelLeft size={15} /></button>
+    <button type="button" aria-label="노트 탐색기 열기" aria-expanded={isEnabled} onClick={() => setIsEnabled('noteInspector', true)} className="absolute left-4 top-4 w-6 h-6 place-items-center z-70 text-text-900 hover:text-text-700"><PanelLeft size={15} /></button>
     {isEnabled && <ContentModal label="노트 탐색기" onClose={() => setIsEnabled('noteInspector', false)}>{panel}</ContentModal>}
   </> : panel;
 }

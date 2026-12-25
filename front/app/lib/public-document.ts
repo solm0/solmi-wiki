@@ -94,6 +94,10 @@ function block(node: Node): any[] {
       return [{ type: "place", attrs: { blockId: String(node.attrs?.blockId ?? ""), placeId: node.attrs?.placeId ?? null } }];
     case "codeBlock":
       return [component("codeBlock", [{ type: "component-block-prop", children: [{ type: "paragraph", children: [{ text: (node.content ?? []).map((item) => item.text ?? "").join("") }] }] }])];
+    case "mermaid":
+      return [component("mermaid", [{ type: "component-inline-prop", children: [{ text: (node.content ?? []).map((item) => item.text ?? "").join("") }] }])];
+    case "latex":
+      return [component("latex", [{ type: "component-inline-prop", children: [{ text: (node.content ?? []).map((item) => item.text ?? "").join("") }] }])];
     case "notice":
       return [component("notice", [{ type: "component-block-prop", children: blocks(node.content) }], { intent: node.attrs?.intent ?? "info" })];
     case "quote": {

@@ -17,6 +17,7 @@ import { usePlaceList } from "../lib/zustand/usePlaceList";
 import type { PlaceOccurrence } from "../lib/zustand/usePlaceList";
 import { useEffect } from "react";
 import CmpPreview from "./document/CmpPreview";
+import { Latex, Mermaid } from "./document/syntax-blocks";
 
 function legacyPlaceBlockId(document: RichTextNode, fallback?: string) {
   const blockId = (document as { props?: { blockId?: unknown } }).props?.blockId;
@@ -78,6 +79,10 @@ function ContentItem({
           return (
             <CodeBlock codeblock={document} />
           )
+        case 'mermaid':
+          return <Mermaid source={document.children?.[0]?.children?.map((child) => child.text ?? "").join("") ?? ""} />
+        case 'latex':
+          return <Latex source={document.children?.[0]?.children?.map((child) => child.text ?? "").join("") ?? ""} />
         case 'notice':
           return (
             <Notice notice={document} />
