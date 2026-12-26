@@ -12,7 +12,8 @@ iconset="$build_dir/AppIcon.iconset"
 
 mkdir -p "$binary_dir" "$app_dir/Contents/Resources"
 mkdir -p "$module_cache" "$iconset"
-swiftc -O -module-cache-path "$module_cache" -framework AppKit "$script_dir/Sources/SolmiLauncher/main.swift" -o "$build_dir/Min3rd Launcher"
+swiftc -O -module-cache-path "$module_cache" -framework AppKit "$script_dir"/Sources/Min3rdLauncher/*.swift -o "$build_dir/Min3rd Launcher"
+swiftc -O -module-cache-path "$module_cache" -framework Security "$script_dir/Sources/CredentialHelper/main.swift" -o "$build_dir/Min3rdCredentialHelper"
 for size in 16 32 128 256 512; do
   sips -z "$size" "$size" "$favicon" --out "$iconset/icon_${size}x${size}.png" >/dev/null
   doubled=$((size * 2))
@@ -35,7 +36,9 @@ cat > "$build_dir/Info.plist" <<'PLIST'
   <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
+plutil -insert Min3rdWorkspace -string "${script_dir:h}" "$build_dir/Info.plist"
 mv -f "$build_dir/Min3rd Launcher" "$binary_dir/Min3rd Launcher"
+mv -f "$build_dir/Min3rdCredentialHelper" "$binary_dir/Min3rdCredentialHelper"
 mv -f "$build_dir/AppIcon.icns" "$app_dir/Contents/Resources/AppIcon.icns"
 mv -f "$build_dir/Info.plist" "$app_dir/Contents/Info.plist"
 codesign --force --deep --sign - "$app_dir"

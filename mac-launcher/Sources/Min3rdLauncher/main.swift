@@ -1,5 +1,6 @@
 import AppKit
 import Darwin
+import SwiftUI
 
 struct ProcessIdentity: Codable, Hashable {
   let pid: Int32
@@ -96,7 +97,7 @@ func listeners(on port: Int) throws -> [ProcessIdentity] {
 func processPath(_ pid: Int32) -> String {
   var path = [CChar](repeating: 0, count: 4096)
   let count = proc_pidpath(pid, &path, UInt32(path.count))
-  return count > 0 ? String(cString: path) : "확인할 수 없음"
+  return count > 0 ? String(cString: path) : "Unknown"
 }
 
 func processDirectory(_ pid: Int32) -> String {
@@ -106,10 +107,10 @@ func processDirectory(_ pid: Int32) -> String {
   command.arguments = ["-nP", "-a", "-p", String(pid), "-d", "cwd", "-Fn"]
   command.standardOutput = output
   command.standardError = FileHandle.nullDevice
-  guard (try? command.run()) != nil else { return "확인할 수 없음" }
+  guard (try? command.run()) != nil else { return "Unknown" }
   let data = output.fileHandleForReading.readDataToEndOfFile()
   command.waitUntilExit()
-  return String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).first(where: { $0.hasPrefix("n") }).map { String($0.dropFirst()) } ?? "확인할 수 없음"
+  return String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).first(where: { $0.hasPrefix("n") }).map { String($0.dropFirst()) } ?? "Unknown"
 }
 
 final class LogTextView: NSTextView {
@@ -181,7 +182,7 @@ final class CommandRunner {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-  private let workspace = "/Users/solmi/projects/solmi-wiki"
+  private var workspace = ""
   private var runners: [String: CommandRunner] = [:]
   private var buttons: [String: NSButton] = [:]
   private var statuses: [String: NSTextField] = [:]
@@ -196,14 +197,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var trackingTimer: Timer?
 
   private let tasks = [
-    TaskDefinition(id: "export", title: "Front 데이터 생성", group: "데이터 생성", command: "cd dashboard && npm run export:front", scripts: [("dashboard", "export:front"), ("front", "get-photobook-images"), ("front", "index:search")], persistent: false, url: nil),
-    TaskDefinition(id: "back", title: "Back(Legacy)", group: "실행", command: "cd back && npm run dev", scripts: [("back", "dev")], persistent: true, url: "http://localhost:3000"),
-    TaskDefinition(id: "dashboard", title: "Dashboard", group: "실행", command: "cd dashboard && npm run dev", scripts: [("dashboard", "dev")], persistent: true, url: "http://localhost:3002"),
-    TaskDefinition(id: "front", title: "Front", group: "실행", command: "cd front && npm run dev", scripts: [("front", "dev"), ("dashboard", "watch:public")], persistent: true, url: "http://localhost:3001"),
-    TaskDefinition(id: "deploy", title: "Front 재배포", group: "재배포", command: "cd dashboard && npm run publish", scripts: [("dashboard", "publish"), ("dashboard", "export:front"), ("front", "get-photobook-images"), ("front", "index:search")], persistent: false, url: nil)
+    TaskDefinition(id: "export", title: "Generate Front Data", group: "Data", command: "cd dashboard && npm run export:front", scripts: [("dashboard", "export:front"), ("front", "get-photobook-images"), ("front", "index:search")], persistent: false, url: nil),
+    TaskDefinition(id: "back", title: "Back (Legacy)", group: "Servers", command: "cd back && npm run dev", scripts: [("back", "dev")], persistent: true, url: "http://localhost:3000"),
+    TaskDefinition(id: "dashboard", title: "Dashboard", group: "Servers", command: "cd dashboard && npm run dev", scripts: [("dashboard", "dev")], persistent: true, url: "http://localhost:3002"),
+    TaskDefinition(id: "front", title: "Front", group: "Servers", command: "cd front && npm run dev", scripts: [("front", "dev"), ("dashboard", "watch:public")], persistent: true, url: "http://localhost:3001"),
+    TaskDefinition(id: "deploy", title: "Redeploy Front", group: "Deployment", command: "cd dashboard && npm run publish", scripts: [("dashboard", "publish"), ("dashboard", "export:front"), ("front", "get-photobook-images"), ("front", "index:search")], persistent: false, url: nil)
   ]
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    let workspaceURL: URL
+    do {
+      workspaceURL = try Workspace.resolve(environment: ProcessInfo.processInfo.environment, bundledPath: Bundle.main.object(forInfoDictionaryKey: "Min3rdWorkspace") as? String)
+      workspace = workspaceURL.path
+    } catch {
+      let alert = NSAlert()
+      alert.messageText = "Workspace not found"
+      alert.informativeText = error.localizedDescription
+      alert.runModal()
+      NSApp.terminate(nil)
+      return
+    }
     ownedProcesses.cleanPrevious()
     trackingTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.refreshTrackedProcesses() }
     let menu = NSMenu()
@@ -225,7 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     self.window = window
     window.title = "Min3rd Launcher"
     window.center()
-    window.contentView = makeContentView()
+    window.contentView = NSHostingView(rootView: LauncherShell(servers: makeContentView(), workspace: workspaceURL))
     window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
   }
@@ -268,7 +281,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     heading.font = .systemFont(ofSize: 24, weight: .bold)
     heading.translatesAutoresizingMaskIntoConstraints = false
     var columns: [NSStackView] = []
-    for group in ["데이터 생성", "실행", "재배포"] {
+    for group in ["Data", "Servers", "Deployment"] {
       let column = NSStackView()
       column.orientation = .vertical
       column.alignment = .leading
@@ -285,7 +298,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
       columns.append(column)
     }
-    let logHeading = NSTextField(labelWithString: "실행 로그")
+    let logHeading = NSTextField(labelWithString: "Log")
     logHeading.font = .systemFont(ofSize: 14, weight: .semibold)
     logHeading.translatesAutoresizingMaskIntoConstraints = false
     let scroll = NSScrollView()
@@ -341,10 +354,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     details.font = .monospacedSystemFont(ofSize: 10, weight: .regular)
     details.textColor = NSColor.secondaryLabelColor.withAlphaComponent(0.2)
     details.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    let status = NSTextField(labelWithString: "대기 중")
+    let status = NSTextField(labelWithString: "Idle")
     status.textColor = .secondaryLabelColor
     statuses[task.id] = status
-    let button = NSButton(title: "실행", target: self, action: #selector(runTask(_:)))
+    let button = NSButton(title: "Run", target: self, action: #selector(runTask(_:)))
     button.identifier = NSUserInterfaceItemIdentifier(task.id)
     buttons[task.id] = button
     let header = NSStackView(views: [title, status, button])
@@ -389,36 +402,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let occupied = try listeners(on: port)
         if !occupied.isEmpty {
           let alert = NSAlert()
-          alert.messageText = "포트 \(port)를 이미 사용 중이야"
-          alert.informativeText = occupied.map { "PID \($0.pid): \(processPath($0.pid))\n작업 폴더: \(processDirectory($0.pid))" }.joined(separator: "\n") + "\n\n기존 서버를 열거나, 표시된 프로세스를 종료하고 다시 시작할 수 있어."
-          alert.addButton(withTitle: "기존 서버 열기")
-          alert.addButton(withTitle: "종료 후 다시 실행")
-          alert.addButton(withTitle: "취소")
+          alert.messageText = "Port \(port) is already in use"
+          alert.informativeText = occupied.map { "PID \($0.pid): \(processPath($0.pid))\nWorking directory: \(processDirectory($0.pid))" }.joined(separator: "\n") + "\n\nOpen the existing server, or stop the listed processes and restart."
+          alert.addButton(withTitle: "Open Existing Server")
+          alert.addButton(withTitle: "Stop and Restart")
+          alert.addButton(withTitle: "Cancel")
           switch alert.runModal() {
           case .alertFirstButtonReturn:
             if let address = URL(string: url) { NSWorkspace.shared.open(address) }
           case .alertSecondButtonReturn:
             do {
               guard try listeners(on: port) == occupied, occupied.allSatisfy({ processIdentity($0.pid) == $0 }) else {
-                append("\n[포트 사용 프로세스가 변경되어 취소했어.]\n")
+                append("\n[Cancelled because the processes using the port changed.]\n")
                 return
               }
               for process in occupied {
                 guard processIdentity(process.pid) == process, kill(process.pid, SIGTERM) == 0 else {
-                  append("\n[PID \(process.pid) 종료에 실패했어.]\n")
+                  append("\n[Failed to stop PID \(process.pid).]\n")
                   return
                 }
               }
               preparing.insert(id)
               sender.isEnabled = false
               waitForPort(port, task: task, sender: sender, attempts: 50, original: occupied, mayForce: true)
-            } catch { append("\n[포트 확인 실패: \(error.localizedDescription)]\n") }
+            } catch { append("\n[Failed to check port: \(error.localizedDescription)]\n") }
           default: break
           }
           return
         }
       } catch {
-        append("\n[포트 확인 실패: \(error.localizedDescription)]\n")
+        append("\n[Failed to check port: \(error.localizedDescription)]\n")
         return
       }
     }
@@ -438,30 +451,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     } catch {
       preparing.remove(task.id)
       sender.isEnabled = true
-      append("\n[포트 확인 실패: \(error.localizedDescription)]\n")
+      append("\n[Failed to check port: \(error.localizedDescription)]\n")
       return
     }
     guard attempts > 0 else {
       if mayForce, current.allSatisfy({ original.contains($0) && processIdentity($0.pid) == $0 }) {
         let alert = NSAlert()
-        alert.messageText = "서버가 종료되지 않았어"
-        alert.informativeText = "포트 \(port)의 PID \(current.map { String($0.pid) }.joined(separator: ", "))에 강제 종료를 보낼까? 저장되지 않은 작업이 사라질 수 있어."
-        alert.addButton(withTitle: "취소")
-        alert.addButton(withTitle: "강제 종료 후 다시 실행")
+        alert.messageText = "The server did not stop"
+        alert.informativeText = "Force quit PID \(current.map { String($0.pid) }.joined(separator: ", ")) on port \(port)? Unsaved work may be lost."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Force Quit and Restart")
         if alert.runModal() == .alertSecondButtonReturn {
           do {
-            guard try listeners(on: port) == current else { throw NSError(domain: "포트 사용 프로세스가 변경됐어", code: 1) }
+            guard try listeners(on: port) == current else { throw NSError(domain: "The processes using the port changed", code: 1) }
             for process in current {
-              guard processIdentity(process.pid) == process, kill(process.pid, SIGKILL) == 0 else { throw NSError(domain: "강제 종료 실패", code: Int(errno)) }
+              guard processIdentity(process.pid) == process, kill(process.pid, SIGKILL) == 0 else { throw NSError(domain: "Force quit failed", code: Int(errno)) }
             }
             waitForPort(port, task: task, sender: sender, attempts: 30, original: original, mayForce: false)
             return
-          } catch { append("\n[강제 종료 실패: \(error.localizedDescription)]\n") }
+          } catch { append("\n[Force quit failed: \(error.localizedDescription)]\n") }
         }
       }
       preparing.remove(task.id)
       sender.isEnabled = true
-      append("\n[포트 \(port)가 여전히 사용 중이어서 다시 시작하지 않았어.]\n")
+      append("\n[Did not restart because port \(port) is still in use.]\n")
       return
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self, weak sender] in
@@ -472,18 +485,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   private func launchTask(_ task: TaskDefinition, sender: NSButton) {
     let id = task.id
-    statuses[id]?.stringValue = "실행 중"
+    statuses[id]?.stringValue = "Running"
     statuses[id]?.textColor = .systemBlue
-    sender.title = task.persistent ? "중지" : "진행 중"
+    sender.title = task.persistent ? "Stop" : "Running"
     sender.isEnabled = task.persistent
     links[id]?.isHidden = false
     start(id: id, command: task.command) { [weak self] code in
       guard let self else { return }
       if id == "front" { self.runners["front-watch"]?.stop() }
       let stopped = self.stopping.remove(id) != nil
-      self.statuses[id]?.stringValue = stopped ? "중지됨" : (code == 0 ? "완료" : "실패")
+      self.statuses[id]?.stringValue = stopped ? "Stopped" : (code == 0 ? "Completed" : "Failed")
       self.statuses[id]?.textColor = stopped ? .secondaryLabelColor : (code == 0 ? .systemGreen : .systemRed)
-      self.buttons[id]?.title = "실행"
+      self.buttons[id]?.title = "Run"
       self.buttons[id]?.isEnabled = true
       self.links[id]?.isHidden = true
     }

@@ -1,3 +1,8 @@
+# Project conventions
+
+- All `mac-launcher` user-facing copy, including alerts, statuses, and error
+  messages, must be written in English.
+
 # Dashboard conventions
 
 - Keep `dashboard`'s `npm run export:front` responsible for refreshing all static data required by front, including photobook data and search indexes.
