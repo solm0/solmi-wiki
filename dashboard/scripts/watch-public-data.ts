@@ -18,13 +18,16 @@ let exporting = false;
 
 async function version() {
   const result = await pool.query<{ version: string }>(`
-    SELECT GREATEST(
-      COALESCE((SELECT max("updatedAt")::text FROM "Post"), ''),
-      COALESCE((SELECT max("updatedAt")::text FROM "DashboardPostContent"), ''),
-      COALESCE((SELECT max("updatedAt")::text FROM "Tag"), ''),
-      COALESCE((SELECT max("updatedAt")::text FROM "Keyword"), ''),
-      COALESCE((SELECT max("updatedAt")::text FROM "Place"), '')
-    ) AS version
+    SELECT md5(COALESCE(string_agg(value, '' ORDER BY value), '')) AS version
+    FROM (
+      SELECT 'post:' || row_to_json(t)::text AS value FROM "Post" t
+      UNION ALL SELECT 'content:' || row_to_json(t)::text FROM "DashboardPostContent" t
+      UNION ALL SELECT 'tag:' || row_to_json(t)::text FROM "Tag" t
+      UNION ALL SELECT 'keyword:' || row_to_json(t)::text FROM "Keyword" t
+      UNION ALL SELECT 'place:' || row_to_json(t)::text FROM "Place" t
+      UNION ALL SELECT 'post-keyword:' || row_to_json(t)::text FROM "_Keyword_posts" t
+      UNION ALL SELECT 'post-place:' || row_to_json(t)::text FROM "_Place_posts" t
+    ) AS data_rows
   `);
   return result.rows[0]?.version ?? '';
 }

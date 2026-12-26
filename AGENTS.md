@@ -1,5 +1,7 @@
 # Dashboard conventions
 
+- Keep `dashboard`'s `npm run export:front` responsible for refreshing all static data required by front, including photobook data and search indexes.
+
 - All dashboard user-facing copy, including validation and API error messages
   surfaced in the UI, must be written in English.
 - When building dashboard UI, first find visually or behaviorally similar existing

@@ -8,8 +8,7 @@
     "start": "next start -p 3002",
     "typecheck": "tsc --noEmit",
     "audit:legacy": "tsx scripts/audit-legacy-content.ts",
-    "export:public": "tsx scripts/export-public-data.ts",
-    "export:front": "npm run export:public && npm --prefix ../front run index:search",
+    "export:front": "tsx scripts/export-public-data.ts && npm --prefix ../front run get-photobook-images && npm --prefix ../front run index:search",
     "watch:public": "tsx scripts/watch-public-data.ts",
     "publish": "npm run export:front && cd ../front && npx vercel@latest build --prod && npx vercel@latest deploy --prebuilt --prod --archive=tgz"
   },
