@@ -10,13 +10,25 @@ export const InternalLink = Mark.create({
   inclusive: false,
   addAttributes() {
     return {
-      targetPostId: { default: null, parseHTML: (element) => element.getAttribute("data-target-post-id") },
-      targetBlockId: { default: null, parseHTML: (element) => element.getAttribute("data-target-block-id") },
+      targetPostId: { default: null, parseHTML: (element) => element.getAttribute("data-target-post-id"), renderHTML: (attrs) => attrs.targetPostId ? { "data-target-post-id": attrs.targetPostId } : {} },
+      targetBlockId: { default: null, parseHTML: (element) => element.getAttribute("data-target-block-id"), renderHTML: (attrs) => attrs.targetBlockId ? { "data-target-block-id": attrs.targetBlockId } : {} },
     };
   },
   parseHTML() { return [{ tag: "a[data-internal-link]" }]; },
   renderHTML({ HTMLAttributes }) {
     return ["a", { ...HTMLAttributes, "data-internal-link": "true", class: "internal-link-mark" }, 0];
+  },
+  addProseMirrorPlugins() {
+    return [new Plugin({ appendTransaction(transactions, _oldState, state) {
+      if (!transactions.some((transaction) => transaction.getMeta("uiEvent") === "paste")) return null;
+      const transaction = state.tr;
+      state.doc.descendants((node, position) => {
+        if (!node.isText) return;
+        for (const mark of node.marks) if (mark.type.name === "internalLink" && !mark.attrs.targetPostId && !mark.attrs.targetBlockId)
+          transaction.removeMark(position, position + node.nodeSize, mark);
+      });
+      return transaction.docChanged ? transaction : null;
+    } })];
   },
 });
 
@@ -51,6 +63,10 @@ export const blockIds = Extension.create({
         const seen = new Set<string>();
         state.doc.descendants((node, position) => {
           if (!blockNodes.has(node.type.name)) return;
+          const $position = state.doc.resolve(position);
+          for (let depth = $position.depth; depth > 0; depth--) {
+            if (["bulletList", "orderedList"].includes($position.node(depth).type.name)) return;
+          }
           const blockId = typeof node.attrs.blockId === "string" ? node.attrs.blockId : "";
           if (blockId && !seen.has(blockId)) {
             seen.add(blockId);

@@ -42,7 +42,7 @@ function toPost(item: ExportedPost): Post {
     chron: {},
     order: item.order ?? undefined,
     places: item.places ?? [],
-    content: { document: publicDocument(item.content, item.contentVersion ?? 1) },
+    content: { document: publicDocument(item.content, item.contentVersion ?? 1, item.id) },
   };
 }
 

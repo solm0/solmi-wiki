@@ -17,7 +17,7 @@ export default function Paragraph({
   const style = styles.join(' ');
 
   return (
-    <p className={`${style}`}>
+    <p id={(p as ParagraphNode & { blockId?: string }).blockId || undefined} className={`${style}`}>
       {p.children.map((child, idx) => {
         if (child.type === 'link') {
           return (

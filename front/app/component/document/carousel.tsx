@@ -15,10 +15,11 @@ function mediaUrl(item: CarouselItem) {
   return `https://res.cloudinary.com/dpqjfptr6/${type}/upload/${transformations}/${item.imageSrc}.${extension}`;
 }
 
-export default function Carousel({ carIdx, carousel, muteMedia }: {
+export default function Carousel({ carIdx, carousel, muteMedia, preview = false }: {
   carIdx: number;
   carousel: CarouselNode;
   muteMedia: boolean;
+  preview?: boolean;
 }) {
   const [modalIndex, setModalIndex] = useState<number | null>(null);
   const [loadedMap, setLoadedMap] = useState<Record<number, boolean>>({});
@@ -28,6 +29,7 @@ export default function Carousel({ carIdx, carousel, muteMedia }: {
     <>
       <div className="my-4 rounded-sm flex w-full max-w-[47rem] min-w-0 items-start gap-1 overflow-x-auto overscroll-x-contain">
         {items.map((item, index) => {
+          if (preview && (item.type === 'audio' || item.type === 'video')) return null;
           const horizontalFit = item.fit === 'hor';
           const mediaClass = horizontalFit
             ? 'block w-full h-auto rounded-sm'
@@ -48,10 +50,10 @@ export default function Carousel({ carIdx, carousel, muteMedia }: {
                     src={mediaUrl(item)}
                     width={800}
                     height={800}
-                    className={`${mediaClass} rounded-sm cursor-pointer transition-opacity duration-300 ${loadedMap[index] ? 'opacity-100' : 'opacity-0'}`}
+                    className={`${mediaClass} rounded-sm ${preview ? '' : 'cursor-pointer'} transition-opacity duration-300 ${loadedMap[index] ? 'opacity-100' : 'opacity-0'}`}
                     alt={item.alt}
                     id={`img-${carIdx}-${index}`}
-                    onClick={() => setModalIndex(index)}
+                    onClick={preview ? undefined : () => setModalIndex(index)}
                     onLoad={() => setLoadedMap((previous) => ({ ...previous, [index]: true }))}
                     unoptimized
                   />
@@ -62,7 +64,7 @@ export default function Carousel({ carIdx, carousel, muteMedia }: {
           );
         })}
       </div>
-      <ImageModal idx={modalIndex} setIdx={setModalIndex} items={items} />
+      {!preview && <ImageModal idx={modalIndex} setIdx={setModalIndex} items={items} />}
     </>
   );
 }

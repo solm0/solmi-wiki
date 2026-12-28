@@ -28,12 +28,14 @@ function ContentItem({
   document, idx,
   placesData, occurrence,
   muteMedia,
+  preview,
 }:{
   document: RichTextNode;
   idx: number;
   placesData?: PlaceOccurrence[];
   occurrence?: PlaceOccurrence;
   muteMedia: boolean;
+  preview: boolean;
 }) {
   switch (document.type) {
     case 'heading':
@@ -64,7 +66,7 @@ function ContentItem({
       )
     case 'layout':
       return (
-        <LayoutBlock layout={document} muteMedia={muteMedia} occurrences={placesData} />
+        <LayoutBlock layout={document} muteMedia={muteMedia} occurrences={placesData} preview={preview} />
       )
     case 'place':
       if (!document.attrs?.placeId || !document.attrs.blockId) return null;
@@ -93,9 +95,10 @@ function ContentItem({
           )
         case 'carousel':
           return (
-            <Carousel carIdx={idx} carousel={document} muteMedia={muteMedia} />
+            <Carousel carIdx={idx} carousel={document} muteMedia={muteMedia} preview={preview} />
           )
         case 'iframe':
+          if (preview) return null;
           return (
             <Iframe
               src={document.children?.[0].children?.[0].text}
@@ -120,12 +123,13 @@ function ContentItem({
 }
 
 export default function Content({
-  post, places, muteMedia = false, occurrences: suppliedOccurrences,
+  post, places, muteMedia = false, occurrences: suppliedOccurrences, preview = false,
 }: {
   post: RichTextNode[];
   places?: Place[];
   muteMedia?: boolean;
   occurrences?: PlaceOccurrence[];
+  preview?: boolean;
 }) {
   const setGlobalPlaces = usePlaceList(s => s.setPlaces);
   const occurrences = suppliedOccurrences ?? collectOccurrences(post, places);
@@ -142,6 +146,7 @@ export default function Content({
         return (
           <div
             key={idx}
+            id={document.type === "paragraph" ? undefined : (document as { blockId?: string }).blockId || undefined}
             className='max-w-[47rem] pr-4 md:pr-7'
           >
             <ContentItem
@@ -150,6 +155,7 @@ export default function Content({
               placesData={occurrences}
               occurrence={occurrence}
               muteMedia={muteMedia}
+              preview={preview}
             />
           </div>
         )

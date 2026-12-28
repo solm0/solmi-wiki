@@ -4,7 +4,7 @@ import { Ellipsis } from "lucide-react";
 import type { ComponentProps } from "react";
 import { slashCommands, type SlashCommand } from "./editor-slash-menu";
 
-const moreCommands = slashCommands.filter(({ type }) => type !== "blockquote" && type !== "horizontalRule");
+const moreCommands = slashCommands.filter(({ type }) => type !== "blockquote" && type !== "horizontalRule" && type !== "internalLink");
 
 export function EditorMoreMenu({ open, position, onToggle, onSelect, tooltipProps }: {
   open: boolean;

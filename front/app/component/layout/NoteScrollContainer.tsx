@@ -44,9 +44,29 @@ export default function NoteScrollContainer({
     rememberScrollKey(storageKey);
   }, [pathname]);
 
+  useEffect(() => {
+    const onHashChange = () => {
+      try { document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView({ block: 'start' }); } catch { /* Ignore malformed hashes. */ }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
   useLayoutEffect(() => {
     const el = wrapperRef.current;
     if (!el) return;
+
+    if (window.location.hash) {
+      const scrollToHash = () => {
+        try {
+          const target = document.getElementById(decodeURIComponent(window.location.hash.slice(1)));
+          if (target) el.scrollTop += target.getBoundingClientRect().top - el.getBoundingClientRect().top - 24;
+        } catch { /* Ignore malformed hashes. */ }
+      };
+      scrollToHash();
+      const frame = requestAnimationFrame(scrollToHash);
+      return () => cancelAnimationFrame(frame);
+    }
 
     const storageKey = buildScrollKey(pathname, window.location.search.slice(1));
     const saved = sessionStorage.getItem(storageKey);

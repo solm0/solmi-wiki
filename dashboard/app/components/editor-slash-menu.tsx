@@ -1,6 +1,7 @@
 "use client";
 
 export const slashCommands = [
+  { type: "internalLink", label: "Internal link" },
   { type: "codeBlock", label: "Code block" },
   { type: "mermaid", label: "Mermaid diagram" },
   { type: "latex", label: "LaTeX" },

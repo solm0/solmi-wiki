@@ -43,6 +43,7 @@ type InternalLinkPopover = {
   targetPostId?: string;
   targetBlockId?: string;
   existing: boolean;
+  insertion?: { from: number; to: number; postTitle?: string };
 };
 type FootnotePopover = {
   position: { left: number; top: number };
@@ -109,6 +110,37 @@ const temporaryLinkSelection = Extension.create({
     ];
   },
 });
+
+function linkActions(postId: string | undefined, navigate: (href: string) => void) {
+  return Extension.create({ name: "linkActions", addProseMirrorPlugins() {
+    return [new Plugin({ props: { decorations(state) {
+      const decorations: Decoration[] = [];
+      state.doc.descendants((node, pos) => {
+        if (!node.isText) return;
+        const mark = node.marks.find((item) => item.type.name === "link" || item.type.name === "internalLink");
+        if (!mark) return;
+        const end = pos + node.nodeSize;
+        const next = state.doc.resolve(end).nodeAfter;
+        if (next?.isText && next.marks.some((item) => item.eq(mark))) return;
+        decorations.push(Decoration.widget(end, () => {
+          const button = document.createElement("button");
+          button.type = "button"; button.className = "editor-link-action"; button.contentEditable = "false";
+          const internal = mark.type.name === "internalLink";
+          button.setAttribute("aria-label", internal ? "Open linked post" : "Open link in new window");
+          const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+          svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("width", "14"); svg.setAttribute("height", "14"); svg.setAttribute("fill", "none"); svg.setAttribute("stroke", "currentColor"); svg.setAttribute("stroke-width", "2"); svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("stroke-linejoin", "round");
+          const paths = internal ? ["m10 18 3-3-3-3", "M14 2v4a2 2 0 0 0 2 2h4", "M4 11V4a2 2 0 0 1 2-2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h7"] : ["M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71", "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"];
+          for (const d of paths) { const path = document.createElementNS("http://www.w3.org/2000/svg", "path"); path.setAttribute("d", d); svg.append(path); }
+          button.append(svg);
+          button.onmousedown = (event) => event.preventDefault();
+          button.onclick = (event) => { event.preventDefault(); event.stopPropagation(); if (internal) { const target = mark.attrs.targetPostId; if (target && target !== postId) navigate(`/posts/${encodeURIComponent(target)}`); } else if (isValidUrl(String(mark.attrs.href ?? ""))) window.open(mark.attrs.href, "_blank", "noopener,noreferrer"); };
+          return button;
+        }, { side: 1, stopEvent: () => true }));
+      });
+      return DecorationSet.create(state.doc, decorations);
+    } } })];
+  } });
+}
 
 const editableNodeTypes = new Set([
   "paragraph",
@@ -193,7 +225,7 @@ function FootnoteModal({ onClose, onCreate }: { onClose: () => void; onCreate: (
 }
 
 function editableDocument(value: DocumentValue) {
-  const clean = (node: any): any | null => {
+  const clean = (node: any, insideList = false): any | null => {
     if (node?.type === "legacyPlace") {
       return {
         type: "place",
@@ -204,7 +236,7 @@ function editableDocument(value: DocumentValue) {
     if (node.type === "text" && typeof node.text !== "string") return null;
     if (node.type === "text" && node.text.length === 0) return null;
     let content = Array.isArray(node.content)
-      ? node.content.map(clean).filter(Boolean)
+      ? node.content.map((child: any) => clean(child, insideList || node.type === "bulletList" || node.type === "orderedList")).filter(Boolean)
       : undefined;
     if (node.type === "quote") {
       const attribution = content?.find((child: any) => child.type === "quoteAttribution");
@@ -215,7 +247,7 @@ function editableDocument(value: DocumentValue) {
       : undefined;
     const preservedBlockId = typeof node.attrs?.blockId === "string" && node.attrs.blockId
       ? node.attrs.blockId
-      : blockNodeTypes.has(node.type) ? crypto.randomUUID() : null;
+      : blockNodeTypes.has(node.type) && !insideList ? crypto.randomUUID() : null;
     const attrs =
       node.type === "heading"
         ? { blockId: preservedBlockId, level: node.attrs?.level ?? 2, textAlign: node.attrs?.textAlign }
@@ -238,7 +270,7 @@ function editableDocument(value: DocumentValue) {
       ...(marks?.length ? { marks } : {}),
     };
   };
-  const content = (value.content ?? []).map(clean).filter(Boolean);
+  const content = (value.content ?? []).map((node) => clean(node)).filter(Boolean);
   return {
     type: "doc",
     content: content.length ? content : [{ type: "paragraph" }],
@@ -264,6 +296,8 @@ export function ContentEditor({
   onChange,
   onValidationChange,
   postId,
+  postTitle,
+  onNavigate,
   readOnly = false,
   validationErrors = [],
 }: {
@@ -271,10 +305,14 @@ export function ContentEditor({
   onChange: (value: object) => void;
   onValidationChange?: (message?: string) => void;
   postId?: string;
+  postTitle?: string;
+  onNavigate: (href: string) => void;
   readOnly?: boolean;
   validationErrors?: ContentFieldError[];
 }) {
   const original = useRef(value as DocumentValue);
+  const navigateRef = useRef(onNavigate);
+  navigateRef.current = onNavigate;
   const seeded = useRef(false);
   const readyForUserChanges = useRef(false);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -318,6 +356,7 @@ export function ContentEditor({
       blockIds,
       Placeholder.configure({ placeholder: "Start writing…" }),
       temporaryLinkSelection,
+      linkActions(postId, (href) => navigateRef.current(href)),
       editorFormatting,
       ...legacyBlockExtensions,
     ],
@@ -539,13 +578,31 @@ export function ContentEditor({
   const closeInternalLinkPopover = () => {
     if (!internalLinkPopover) return;
     const { targetPostId, targetBlockId } = internalLinkPopover;
-    if (targetPostId || targetBlockId) {
+    if (internalLinkPopover.insertion) {
+      const { from, to, postTitle: targetTitle } = internalLinkPopover.insertion;
+      const blockLabel = blockOptions.find((block) => block.id === targetBlockId)?.label;
+      const title = targetTitle ?? (postTitle || "Current post");
+      if (targetPostId || targetBlockId) editor.chain().focus().insertContentAt({ from, to }, { type: "text", text: `${title}${blockLabel ? `#${blockLabel}` : ""}`, marks: [{ type: "internalLink", attrs: { targetPostId: targetPostId ?? null, targetBlockId: targetBlockId ?? null } }] }).run();
+      else editor.chain().focus().deleteRange({ from, to }).run();
+    } else if (targetPostId || targetBlockId) {
       editor.chain().focus().extendMarkRange("internalLink").setMark("internalLink", { targetPostId: targetPostId ?? null, targetBlockId: targetBlockId ?? null }).run();
     } else if (internalLinkPopover.existing) {
       editor.chain().focus().extendMarkRange("internalLink").unsetMark("internalLink").run();
     }
     clearTemporaryLinkSelection();
     setInternalLinkPopover(null);
+  };
+  const updateInternalLinkSelection = (targetPostId?: string, targetBlockId?: string, targetTitle?: string) => {
+    if (!internalLinkPopover) return;
+    let insertion = internalLinkPopover.insertion;
+    if (insertion) {
+      const blockLabel = blockOptions.find((block) => block.id === targetBlockId)?.label;
+      const title = targetTitle ?? (postTitle || "Current post");
+      const text = targetPostId || targetBlockId ? `${title}${blockLabel ? `#${blockLabel}` : ""}` : "\u200b";
+      editor.chain().insertContentAt({ from: insertion.from, to: insertion.to }, { type: "text", text, ...((targetPostId || targetBlockId) ? { marks: [{ type: "internalLink", attrs: { targetPostId: targetPostId ?? null, targetBlockId: targetBlockId ?? null } }] } : {}) }).run();
+      insertion = { from: insertion.from, to: insertion.from + text.length, postTitle: targetTitle };
+    }
+    setInternalLinkPopover({ ...internalLinkPopover, targetPostId, targetBlockId, insertion });
   };
   const removeInternalLink = () => {
     editor.chain().focus().extendMarkRange("internalLink").unsetMark("internalLink").run();
@@ -598,6 +655,16 @@ export function ContentEditor({
     setFootnotePopover((current) => current?.footnoteId === id ? { ...current, footnoteId: undefined } : current);
   };
   const insertBlock = (type: SlashCommand) => {
+    if (type === "internalLink") {
+      if (!slashPopover) return;
+      const from = slashPopover.from;
+      editor.chain().focus().deleteRange({ from, to: editor.state.selection.from }).insertContent("\u200b").run();
+      const coords = editor.view.coordsAtPos(from + 1);
+      setSlashPopover(null);
+      setShowAllBlocks(false);
+      setInternalLinkPopover({ position: { left: Math.min(Math.max(12, coords.left), window.innerWidth - 336), top: Math.min(coords.bottom + 8, window.innerHeight - 360) }, sourceBlockId: currentBlockId(), existing: false, insertion: { from, to: from + 1 } });
+      return;
+    }
     if (type === "blockquote" || type === "horizontalRule") {
       const chain = editor.chain().focus();
       if (slashPopover) chain.deleteRange({ from: slashPopover.from, to: editor.state.selection.from });
@@ -937,11 +1004,11 @@ export function ContentEditor({
         <div className="internal-link-popover" role="dialog" aria-label="Edit internal link" style={{ left: internalLinkPopover.position.left, top: internalLinkPopover.position.top }}>
           <section className="internal-link-field">
             <span>Post</span>
-            <PostCombobox selectedId={internalLinkPopover.targetPostId} excludeId={postId} onChange={(targetPostId) => setInternalLinkPopover({ ...internalLinkPopover, targetPostId, targetBlockId: undefined })} />
+            <PostCombobox selectedId={internalLinkPopover.targetPostId} excludeId={postId} onChange={(targetPostId, label) => updateInternalLinkSelection(targetPostId, undefined, label)} />
           </section>
           <section className="internal-link-field">
             <div className="internal-link-block-heading"><span>Block</span><label className="check"><input type="checkbox" checked={showAllBlocks} onChange={(event) => setShowAllBlocks(event.target.checked)} /> All</label></div>
-            <SingleCombobox options={blockOptions.map((block) => ({ id: block.id, label: block.label, detail: block.type === "heading" ? `H${block.level}` : undefined }))} selectedId={internalLinkPopover.targetBlockId} placeholder="Search blocks" onChange={(targetBlockId) => setInternalLinkPopover({ ...internalLinkPopover, targetBlockId })} />
+            <SingleCombobox options={blockOptions.map((block) => ({ id: block.id, label: block.label, detail: block.type === "heading" ? `H${block.level}` : undefined }))} selectedId={internalLinkPopover.targetBlockId} placeholder="Search blocks" onChange={(targetBlockId) => updateInternalLinkSelection(internalLinkPopover.targetPostId, targetBlockId, internalLinkPopover.insertion?.postTitle)} />
           </section>
           {internalLinkPopover.existing && <button type="button" className="unlink-button internal-unlink-button" aria-label="Remove internal link" onClick={removeInternalLink}><Link2Off size={17} aria-hidden="true" /></button>}
         </div>

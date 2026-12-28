@@ -12,7 +12,7 @@ export function PostCombobox({
 }: {
   selectedId?: string;
   excludeId?: string;
-  onChange: (id?: string) => void;
+  onChange: (id?: string, label?: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [selectedOptions, setSelectedOptions] = useState<Option[]>([]);
@@ -37,5 +37,5 @@ export function PostCombobox({
     return () => window.clearTimeout(timer);
   }, [query]);
   const visible: ComboboxOption[] = (selectedId ? selectedOptions : searchOptions).filter((option) => option.id !== excludeId);
-  return <SingleCombobox options={visible} selectedId={selectedId} placeholder="Current post" onChange={onChange} onQueryChange={setQuery} />;
+  return <SingleCombobox options={visible} selectedId={selectedId} placeholder="Current post" onChange={(id) => onChange(id, visible.find((option) => option.id === id)?.label)} onQueryChange={setQuery} />;
 }

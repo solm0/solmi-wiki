@@ -13,12 +13,13 @@ type Footnote = { id?: string; text?: string; url?: string; anchorBlockId?: stri
 
 const mark = (node: Node, name: string) => node.marks?.find((item) => item.type === name);
 
+let currentPostId = "";
 function inline(node: Node): any {
   const text = node.text ?? "";
   const internal = mark(node, "internalLink");
-  if (internal?.attrs?.targetPostId) return {
+  if (internal && (internal.attrs?.targetPostId || internal.attrs?.targetBlockId)) return {
     type: "internal-link",
-    id: String(internal.attrs.targetPostId),
+    id: String(internal.attrs?.targetPostId || currentPostId),
     targetBlockId: typeof internal.attrs.targetBlockId === "string" ? internal.attrs.targetBlockId : undefined,
     children: [{ text }],
   };
@@ -49,7 +50,7 @@ function textAlign(value: unknown) {
 }
 
 function blocks(nodes: Node[] | undefined): any[] {
-  return (nodes ?? []).flatMap((node) => block(node));
+  return (nodes ?? []).flatMap((node) => block(node).map((result) => ({ ...result, blockId: node.attrs?.blockId })));
 }
 
 function component(component: string, children: any[], props: Record<string, unknown> = {}) {
@@ -67,6 +68,18 @@ function withLegacyPlaceBlockIds(nodes: RichTextNode[]): RichTextNode[] {
     return { ...node, ...(children ? { children } : {}) };
   };
   return nodes.map(visit) as RichTextNode[];
+}
+
+function withLegacyBlockIds(nodes: RichTextNode[]): RichTextNode[] {
+  return nodes.map((node: any, index) => {
+    const id = `legacy-block-${index}`;
+    const result = { ...node, blockId: node.type === 'unordered-list' || node.type === 'ordered-list' ? `${id}-list` : id };
+    if (node.type === 'blockquote') result.children = (node.children ?? []).map((child: any, childIndex: number) => ({ ...child, blockId: `${id}-quote-${childIndex}` }));
+    if (node.type === 'component-block' && (node.component === 'notice' || node.component === 'quote')) {
+      result.children = (node.children ?? []).map((child: any, childIndex: number) => childIndex !== 0 ? child : { ...child, children: (child.children ?? []).map((block: any, blockIndex: number) => ({ ...block, blockId: `${id}-${node.component}-${blockIndex}` })) });
+    }
+    return result;
+  });
 }
 
 function block(node: Node): any[] {
@@ -87,7 +100,7 @@ function block(node: Node): any[] {
         })),
       }];
     case "blockquote":
-      return [{ type: "blockquote", children: (node.content ?? []).flatMap((child) => block(child)) }];
+      return [{ type: "blockquote", children: blocks(node.content) }];
     case "horizontalRule":
       return [{ type: "divider", children: [{ text: "" }] }];
     case "place":
@@ -128,18 +141,19 @@ function block(node: Node): any[] {
 }
 
 /** Converts dashboard TipTap JSON to the existing public Content contract. */
-export function publicDocument(content: unknown, version: number): RichTextNode[] {
+export function publicDocument(content: unknown, version: number, postId = ""): RichTextNode[] {
   // Only legacy v1 documents use component-block internal links that must be
   // folded into their adjacent paragraph for the public renderer.
   if (version !== 2)
-    return Array.isArray(content) ? withLegacyPlaceBlockIds(mergeInlineInternalLinks(content as RichTextNode[])) : [];
+    return Array.isArray(content) ? withLegacyPlaceBlockIds(mergeInlineInternalLinks(withLegacyBlockIds(content as RichTextNode[]))) : [];
   if (Array.isArray(content)) return content as RichTextNode[];
   if (!content || typeof content !== "object") return [];
+  currentPostId = postId;
   const document = content as { content?: Node[]; footnotes?: Footnote[] };
   const footnotes = new Map((document.footnotes ?? []).filter((item) => item.id).map((item) => [item.id!, item]));
   const result: any[] = [];
   for (const node of document.content ?? []) {
-    const converted = block(node);
+    const converted = blocks([node]);
     result.push(...converted);
     const blockId = typeof node.attrs?.blockId === "string" ? node.attrs.blockId : undefined;
     if (!blockId) continue;

@@ -427,7 +427,7 @@ async function validateInternalLinks(
       }
       targetContent = (row.dashboardContent as ConvertedDocument | null) ?? convertLegacyDocument(row.content);
     }
-    if (target.targetBlockId && !linkableBlocks(targetContent).some((block) => block.id === target.targetBlockId))
+    if (target.targetBlockId && !linkableBlocks(targetContent, { includeNestedList: true }).some((block) => block.id === target.targetBlockId))
       errors.push({ field: "content", message: "The selected block no longer exists.", target: location });
   }
   return errors;

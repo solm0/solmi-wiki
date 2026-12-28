@@ -502,6 +502,8 @@ function SchemaField({
           onChange={(content) => set(field.key, content)}
           onValidationChange={(message) => setFieldError(field.key, message)}
           postId={typeof draft.id === "string" ? draft.id : undefined}
+          postTitle={typeof draft.title === "string" ? draft.title : undefined}
+          onNavigate={onNavigate}
           readOnly={readOnly}
           validationErrors={contentErrors}
         />

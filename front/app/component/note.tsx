@@ -10,8 +10,6 @@ import { useEffect, useRef, useState } from "react";
 import ParentChildOutline from "./parent-child-outline";
 import ParentChildPager from "./parent-child-pager";
 import { useClickedPlace } from "../lib/zustand/useClickedPlace";
-import { useToggleStore } from "../lib/zustand/useToggleStore";
-import TagButton from "./atoms/tag-button";
 import { ParentChildIndex, PostLinkSummary } from "../lib/type";
 
 export default function Note({
@@ -104,7 +102,6 @@ export default function Note({
 
     setFromMapPage(null);
   }
-  const isInspectorOpen = useToggleStore((s) => s.toggles['noteInspector']);
   
   return (
     <article
@@ -117,7 +114,7 @@ export default function Note({
         
         <h1
           ref={headRef}
-          className={`leading-[1.5em] text-3xl md:text-4xl text-text-950 ${maruburi_bold.className} max-w-[47rem] break-keep pr-4`}
+          className={`leading-[1.5em] text-2xl md:text-3xl text-text-950 ${maruburi_bold.className} max-w-[47rem] break-keep pr-4`}
         >
           {post?.title}
         </h1>

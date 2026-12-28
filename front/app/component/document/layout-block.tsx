@@ -6,10 +6,12 @@ export default function LayoutBlock({
   layout,
   muteMedia,
   occurrences,
+  preview,
 }: {
   layout: LayoutNode;
   muteMedia: boolean;
   occurrences?: PlaceOccurrence[];
+  preview?: boolean;
 }) {
   let den = 0;
 
@@ -29,6 +31,7 @@ export default function LayoutBlock({
             post={layout.children?.[idx].children}
             muteMedia={muteMedia}
             occurrences={occurrences}
+            preview={preview}
           />
         </div>
       ))}

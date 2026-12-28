@@ -29,20 +29,20 @@ function text(node: DocumentNode): string {
   return (node.content ?? []).map(text).join(" ").replace(/\s+/g, " ").trim();
 }
 
-export function linkableBlocks(value: unknown): LinkableBlock[] {
+export function linkableBlocks(value: unknown, options: { includeNestedList?: boolean } = {}): LinkableBlock[] {
   const blocks: LinkableBlock[] = [];
-  const visit = (node: unknown, insideLayout = false) => {
-    if (Array.isArray(node)) return node.forEach((child) => visit(child, insideLayout));
+  const visit = (node: unknown, insideLayout = false, insideList = false) => {
+    if (Array.isArray(node)) return node.forEach((child) => visit(child, insideLayout, insideList));
     if (!node || typeof node !== "object") return;
     const current = node as DocumentNode;
     const id = typeof current.attrs?.blockId === "string" ? current.attrs.blockId : "";
     const isLayout = current.type === "layout";
-    if (!insideLayout && id && current.type && linkableTypes.has(current.type)) {
+    if (!insideLayout && (!insideList || options.includeNestedList) && id && current.type && linkableTypes.has(current.type)) {
       const level = current.type === "heading" ? Number(current.attrs?.level ?? 2) : undefined;
       const fallback = current.type === "heading" ? `Heading ${level}` : current.type.replace(/([A-Z])/g, " $1");
       blocks.push({ id, type: current.type, level, label: text(current) || fallback });
     }
-    (current.content ?? []).forEach((child) => visit(child, insideLayout || isLayout));
+    (current.content ?? []).forEach((child) => visit(child, insideLayout || isLayout, insideList || current.type === "bulletList" || current.type === "orderedList"));
   };
   visit(value);
   return blocks;
