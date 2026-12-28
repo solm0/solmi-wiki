@@ -246,7 +246,7 @@ export type LatexNode = {
   children: { type: 'component-inline-prop', children: FormattedText[] }[],
 }
 
-export type Intent = 'info' | 'warning' | 'error' | 'success';
+export type Intent = 'info' | 'warning' | 'error' | 'success' | 'explore' | 'question';
 
 export type NoticeNode = {
   type: 'component-block',

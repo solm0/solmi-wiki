@@ -34,6 +34,8 @@
   --text-600: #DADADA;
   --scrollbar-thumb: #d1d1d190;
   --notice-alpha: 20%;
+  --notice-explore-bg: #f3eeff;
+  --notice-question-bg: #fff1e6;
   --tag-ink: #52636E;
   --tag-travel: #cea8ff;
   --tag-self-hosting: #a5b2ff;
@@ -59,6 +61,8 @@
   --text-600: #383F4A;
   --scrollbar-thumb: #3b404590;
   --notice-alpha: 15%;
+  --notice-explore-bg: #302440;
+  --notice-question-bg: #3b2921;
   --tag-ink: #000000;
   --tag-travel: #7f5ab8;
   --tag-self-hosting: #4e68b8;

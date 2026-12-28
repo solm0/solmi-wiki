@@ -103,7 +103,9 @@ function componentNode(node: LegacyNode, index: number): EditorNode | null {
   const children = node.children ?? [];
   const id = blockId(index);
   if (component === "codeBlock") {
-    return { type: "codeBlock", attrs: { blockId: id }, content: [{ type: "text", text: textFrom(children[1]) }] };
+    const code = children[1];
+    const source = code?.children ? code.children.map(textFrom).join("\n") : textFrom(code);
+    return { type: "codeBlock", attrs: { blockId: id }, content: source ? [{ type: "text", text: source }] : [] };
   }
   if (component === "quote") {
     const attribution = textFrom(children[1]);
@@ -111,7 +113,7 @@ function componentNode(node: LegacyNode, index: number): EditorNode | null {
   }
   if (component === "notice") {
     const intent = node.props?.intent;
-    return { type: "notice", attrs: { blockId: id, intent: intent === "warning" || intent === "error" || intent === "success" ? intent : "info" }, content: blockChildren(children[0]?.children, index, "notice") };
+    return { type: "notice", attrs: { blockId: id, intent: intent === "warning" || intent === "error" || intent === "success" || intent === "explore" || intent === "question" ? intent : "info" }, content: blockChildren(children[0]?.children, index, "notice") };
   }
   if (component === "carousel") {
     const rawItems = Array.isArray(node.props?.items) ? node.props.items : [];

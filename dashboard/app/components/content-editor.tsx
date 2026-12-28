@@ -1,6 +1,6 @@
 "use client";
 
-import { Extension } from "@tiptap/core";
+import { Extension, InputRule } from "@tiptap/core";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
 import Subscript from "@tiptap/extension-subscript";
@@ -51,6 +51,26 @@ type FootnotePopover = {
 };
 
 type TemporarySelection = { from: number; to: number } | null;
+const editorFormatting = Extension.create({
+  name: "editorFormatting",
+  addKeyboardShortcuts() {
+    return {
+      "Mod-Shift-s": () => this.editor.commands.toggleStrike(),
+      "Mod-e": () => this.editor.commands.toggleCode(),
+      "Mod-Alt-0": () => this.editor.commands.setParagraph(),
+      "Mod-Alt-1": () => this.editor.commands.toggleHeading({ level: 2 }),
+      "Mod-Alt-2": () => this.editor.commands.toggleHeading({ level: 3 }),
+      "Mod-Alt-3": () => this.editor.commands.toggleHeading({ level: 4 }),
+    };
+  },
+  addInputRules() {
+    return [new InputRule({ find: /(←>|<->|->|<-)$/, handler: ({ state, range, match }) => {
+      if (state.selection.$from.parent.type.spec.code || state.selection.$from.marks().some(mark => mark.type.spec.code)) return null;
+      state.tr.insertText(({ "←>": "↔", "<->": "↔", "->": "→", "<-": "←" } as Record<string, string>)[match[0]], range.from, range.to);
+    } })];
+  },
+});
+const shortcutLabels: Record<string, string> = { bold: "⌘ B", italic: "⌘ I", underline: "⌘ U", strike: "⌘ ⇧ S", code: "⌘ E", link: "⌘ K" };
 const temporaryLinkSelectionKey = new PluginKey<TemporarySelection>(
   "temporaryLinkSelection",
 );
@@ -298,6 +318,7 @@ export function ContentEditor({
       blockIds,
       Placeholder.configure({ placeholder: "Start writing…" }),
       temporaryLinkSelection,
+      editorFormatting,
       ...legacyBlockExtensions,
     ],
     content: editableDocument(value as DocumentValue),
@@ -650,7 +671,7 @@ export function ContentEditor({
   const showToolbarTooltip = (label: string, button: HTMLButtonElement) => {
     const rect = button.getBoundingClientRect();
     setToolbarTooltip({
-      label,
+      label: shortcutLabels[label] ?? label,
       left: Math.min(Math.max(12, rect.left + rect.width / 2), window.innerWidth - 12),
       top: Math.max(8, rect.top - 8),
     });
@@ -835,6 +856,11 @@ export function ContentEditor({
         <EditorContent
           editor={editor}
           onKeyDownCapture={(event) => {
+            if (!readOnly && (event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === "k") {
+              event.preventDefault();
+              openLinkPopover();
+              return;
+            }
             if (!slashPopover || event.key !== "Enter") return;
             const first = matchingSlashCommands(slashPopover.query)[0];
             if (!first) return;

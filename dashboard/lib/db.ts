@@ -167,10 +167,10 @@ export async function listCollection(
       id: string;
       title: string;
       status: string | null;
-      publishedAt: Date;
+      publishedAt: string;
       content: unknown;
     }>(
-      `SELECT p."id", p."title", p."status", p."publishedAt", p."content" FROM "Post" p WHERE ${where} ORDER BY ${sort} ${dir}, p."id" ASC LIMIT $${values.length - 1} OFFSET $${values.length}`,
+      `SELECT p."id", p."title", p."status", to_char(p."publishedAt", 'YYYY-MM-DD') AS "publishedAt", p."content" FROM "Post" p WHERE ${where} ORDER BY ${sort} ${dir}, p."id" ASC LIMIT $${values.length - 1} OFFSET $${values.length}`,
       values,
     );
     return {
@@ -178,7 +178,7 @@ export async function listCollection(
       rows: result.rows.map((row) => ({
         id: row.id,
         primary: row.title || "(Untitled)",
-        secondary: `${row.status ?? "draft"} · ${row.publishedAt.toLocaleDateString("ko-KR")}`,
+        secondary: `${row.status ?? "draft"} · ${row.publishedAt}`,
         preview: textPreview(row.content),
       })),
     };
@@ -234,9 +234,6 @@ export function emptyDocument(): ConvertedDocument {
   };
 }
 
-function iso(value: Date | string | null | undefined) {
-  return value ? new Date(value).toISOString().slice(0, 10) : "";
-}
 function errorMessage(error: unknown) {
   return error instanceof Error
     ? error.message
@@ -262,7 +259,7 @@ export async function getItem(
   const pool = getPool();
   if (collection === "posts") {
     const result = await pool.query<any>(
-      `SELECT p.*, dpc."content" AS "dashboardContent", dpc."warnings" AS "dashboardWarnings" FROM "Post" p LEFT JOIN "DashboardPostContent" dpc ON dpc."postId"=p."id" WHERE p."id"=$1`,
+      `SELECT p.*, to_char(p."publishedAt", 'YYYY-MM-DD') AS "publishedDate", dpc."content" AS "dashboardContent", dpc."warnings" AS "dashboardWarnings" FROM "Post" p LEFT JOIN "DashboardPostContent" dpc ON dpc."postId"=p."id" WHERE p."id"=$1`,
       [id],
     );
     const row = result.rows[0];
@@ -292,7 +289,7 @@ export async function getItem(
       id,
       collection,
       title: row.title,
-      publishedAt: iso(row.publishedAt),
+      publishedAt: row.publishedDate ?? "",
       status: row.status === "published" ? "published" : "draft",
       content,
       thumbnail: row.thumbnail ?? "",
@@ -542,7 +539,7 @@ async function writePost(item: Item, id?: string): Promise<WriteResult> {
     await client.query("SELECT pg_advisory_xact_lock(42684301)");
     const values = [
       item.title!.trim(),
-      new Date(item.publishedAt!).toISOString(),
+      item.publishedAt!,
       item.status ?? "draft",
       item.thumbnail?.trim() || "",
       item.externalLink?.trim() || "",
@@ -553,7 +550,7 @@ async function writePost(item: Item, id?: string): Promise<WriteResult> {
     ];
     if (id)
       await client.query(
-        `UPDATE "Post" SET "title"=$1,"publishedAt"=$2,"status"=$3,"thumbnail"=$4,"externalLink"=$5,"tags"=$6,"work"=$7,"muteMedia"=$8,"order"=$9 WHERE "id"=$10`,
+        `UPDATE "Post" SET "title"=$1,"publishedAt"=CASE WHEN "publishedAt"::date=$2::date THEN "publishedAt" ELSE $2::date::timestamp END,"status"=$3,"thumbnail"=$4,"externalLink"=$5,"tags"=$6,"work"=$7,"muteMedia"=$8,"order"=$9 WHERE "id"=$10`,
         [...values, id],
       );
     else

@@ -1,6 +1,6 @@
 "use client";
 
-import { Extension, Node, mergeAttributes } from "@tiptap/core";
+import { Extension, Node, mergeAttributes, textblockTypeInputRule } from "@tiptap/core";
 import { Fragment } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, TextSelection } from "@tiptap/pm/state";
 import {
@@ -11,7 +11,7 @@ import {
 } from "@tiptap/react";
 import type { ComponentType, ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Pencil, Plus, X } from "lucide-react";
+import { Bug, ChevronLeft, ChevronRight, CircleCheckBig, CircleQuestionMark, Info, Pencil, Plus, Search, TriangleAlert, X } from "lucide-react";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, horizontalListSortingStrategy, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -45,7 +45,8 @@ function readCarouselTransfer(dataTransfer: DataTransfer): CarouselTransfer | nu
   }
 }
 
-const intents = ["info", "warning", "error", "success"] as const;
+const intents = ["info", "warning", "error", "success", "explore", "question"] as const;
+const noticeIcons = { info: Info, warning: TriangleAlert, error: Bug, success: CircleCheckBig, explore: Search, question: CircleQuestionMark };
 const aspectRatios = ["video", "wide", "square"] as const;
 const layoutPresets = [
   [1, 1],
@@ -165,7 +166,8 @@ function QuoteAttributionView(props: ViewProps) {
 }
 function NoticeView(props: ViewProps) {
   const intent = String(props.node.attrs.intent);
-  return <TextComponent {...props}><div className={`notice-editor notice-${intent}`}><NodeViewContent /></div><div className="notice-meta"><BlockDropdown value={intent} options={intents} onChange={(next) => props.updateAttributes({ intent: next })} /></div></TextComponent>;
+  const Icon = noticeIcons[intent as keyof typeof noticeIcons] ?? Info;
+  return <TextComponent {...props}><div className={`notice-editor notice-${intent}`}><span contentEditable={false} className="notice-icon"><Icon size={16} aria-hidden="true" /></span><NodeViewContent className="notice-content" /></div><div className="notice-meta"><BlockDropdown value={intent} options={intents} onChange={(next) => props.updateAttributes({ intent: next })} /></div></TextComponent>;
 }
 
 function cloudinaryPreview(item: MediaItem) {
@@ -367,7 +369,7 @@ function block(name: string, content: string, component: ComponentType<ViewProps
   return Node.create({ name, group: "block", content, isolating: true, defining: true, selectable: true, draggable: false, addAttributes: () => attrs, parseHTML: () => [{ tag: `div[data-type="${name}"]` }], renderHTML: ({ HTMLAttributes }) => content ? ["div", mergeAttributes({ "data-type": name }, HTMLAttributes), 0] : ["div", mergeAttributes({ "data-type": name }, HTMLAttributes)], addNodeView: () => ReactNodeViewRenderer(component) });
 }
 
-export const CodeBlockNode = Node.create({ name: "codeBlock", group: "block", content: "text*", isolating: true, defining: true, selectable: true, draggable: false, code: true, whitespace: "pre", addAttributes: () => ({ blockId: { default: null } }), parseHTML: () => [{ tag: 'div[data-type="codeBlock"]' }], renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes({ "data-type": "codeBlock" }, HTMLAttributes), 0], addNodeView: () => ReactNodeViewRenderer(CodeView) });
+export const CodeBlockNode = Node.create({ name: "codeBlock", group: "block", content: "text*", isolating: true, defining: true, selectable: true, draggable: false, code: true, whitespace: "pre", addAttributes: () => ({ blockId: { default: null } }), parseHTML: () => [{ tag: 'div[data-type="codeBlock"]' }], renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes({ "data-type": "codeBlock" }, HTMLAttributes), 0], addNodeView: () => ReactNodeViewRenderer(CodeView), addInputRules() { return [textblockTypeInputRule({ find: /^```$/, type: this.type })]; }, addKeyboardShortcuts() { return { Backspace: () => { const { selection } = this.editor.state; if (!selection.empty || selection.$from.parent.type !== this.type || selection.$from.parent.content.size) return false; return this.editor.commands.setNode("paragraph"); } }; } });
 export const MermaidBlockNode = Node.create({ name: "mermaid", group: "block", content: "text*", isolating: true, defining: true, selectable: true, draggable: false, code: true, whitespace: "pre", addAttributes: () => ({ blockId: { default: null } }), parseHTML: () => [{ tag: 'div[data-type="mermaid"]' }], renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes({ "data-type": "mermaid" }, HTMLAttributes), 0], addNodeView: () => ReactNodeViewRenderer((props) => <SyntaxView {...props} kind="mermaid" />) });
 export const LatexBlockNode = Node.create({ name: "latex", group: "block", content: "text*", isolating: true, defining: true, selectable: true, draggable: false, code: true, whitespace: "pre", addAttributes: () => ({ blockId: { default: null } }), parseHTML: () => [{ tag: 'div[data-type="latex"]' }], renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes({ "data-type": "latex" }, HTMLAttributes), 0], addNodeView: () => ReactNodeViewRenderer((props) => <SyntaxView {...props} kind="latex" />) });
 export const QuoteBlockNode = block("quote", "block+ quoteAttribution", QuoteView, { blockId: { default: null } });
@@ -382,10 +384,31 @@ export const PlaceBlockNode = Node.create({ name: "place", group: "block", atom:
 const selectableComponentNames = new Set(["codeBlock", "mermaid", "latex", "quote", "notice", "carousel", "embed", "componentPreview", "place", "layout"]);
 const componentKeyboard = Extension.create({
   name: "componentKeyboard",
+  priority: 1000,
   addProseMirrorPlugins() {
     return [new Plugin({
       props: {
         handleKeyDown(view, event) {
+          if (event.key === "Backspace" && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && view.state.selection.empty && view.state.selection instanceof TextSelection) {
+            const { $from } = view.state.selection;
+            for (let depth = $from.depth; depth > 0; depth--) {
+              const node = $from.node(depth);
+              if (!["notice", "mermaid", "latex", "quote"].includes(node.type.name)) continue;
+              let empty = true;
+              node.descendants((child) => {
+                if (!["paragraph", "quoteAttribution"].includes(child.type.name)) empty = false;
+                return empty;
+              });
+              if (!empty) return false;
+              const paragraph = view.state.schema.nodes.paragraph.create();
+              const position = $from.before(depth);
+              const transaction = view.state.tr.replaceWith(position, position + node.nodeSize, paragraph);
+              transaction.setSelection(TextSelection.near(transaction.doc.resolve(position + 1)));
+              event.preventDefault();
+              view.dispatch(transaction.scrollIntoView());
+              return true;
+            }
+          }
           if (event.key === "Enter" && ["codeBlock", "mermaid", "latex"].includes(view.state.selection.$from.parent.type.name)) {
             event.preventDefault();
             view.dispatch(view.state.tr.insertText("\n").scrollIntoView());

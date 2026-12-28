@@ -16,7 +16,7 @@ export async function generateMetadata({
   const post = loadPublicPost(slug);
 
   return {
-    title: `${post?.title} | solmi.wiki`,
+    title: `${post?.title} | min3rd`,
     description: `${post?.title}`,
   };
 }
