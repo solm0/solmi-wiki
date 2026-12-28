@@ -49,18 +49,25 @@ struct LauncherShell: View {
   }
   var body: some View {
     HStack(spacing: 0) {
-      VStack(alignment: .leading, spacing: 8) {
-        Text("Min3rd").font(AgentStyle.section).padding(.bottom, 12)
-        Text("Agent").font(AgentStyle.secondary).foregroundStyle(.secondary)
-        ForEach(["Generate", "Annotations", "Threads"], id: \.self) { name in
-          Button { page = name; agent.refresh(page) } label: {
-            Text(name).frame(maxWidth: .infinity, alignment: .leading).padding(7).background(page == name ? Color.primary.opacity(0.09) : Color.clear).cornerRadius(5)
-          }.buttonStyle(.plain)
+      List(selection: Binding<String?>(
+        get: { page },
+        set: { selection in
+          guard let selection, selection != page else { return }
+          page = selection
+          if selection != "Servers" { agent.refresh(selection) }
         }
-        Divider().padding(.vertical, 5)
-        Button { page = "Servers" } label: { Text("Servers").frame(maxWidth: .infinity, alignment: .leading).padding(7).background(page == "Servers" ? Color.primary.opacity(0.09) : Color.clear).cornerRadius(5) }.buttonStyle(.plain)
-        Spacer()
-      }.padding(16).frame(width: 150).background(Color(nsColor: .controlBackgroundColor))
+      )) {
+        Section("Agent") {
+          ForEach(["Generate", "Annotations", "Threads"], id: \.self) { name in
+            Text(name).tag(name)
+          }
+        }
+        Section {
+          Text("Servers").tag("Servers")
+        }
+      }
+      .listStyle(.sidebar)
+      .frame(width: 150)
       Divider()
       if page == "Servers" { ServersView(view: servers) }
       else { AgentPage(page: $page, state: agent) }
