@@ -8,10 +8,6 @@ const nextConfig: NextConfig = {
   images: {
     minimumCacheTTL: 2678400, // 31일
     remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: 'res.cloudinary.com',
-      },
       new URL('https://images.unsplash.com/**')
     ],
   },

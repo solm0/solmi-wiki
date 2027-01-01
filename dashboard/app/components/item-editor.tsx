@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { ContentEditor } from "./content-editor";
 import { RelationshipSelector } from "./relationship-selector";
-import { CloudinaryThumbnailPicker } from "./cloudinary-thumbnail-picker";
+import { MediaPicker } from "./media-picker";
 import { Sidebar } from "./sidebar";
 import { PostChildrenSortable } from "./post-children-sortable";
 import { SingleCombobox, type ComboboxOption } from "./single-combobox";
@@ -593,13 +593,12 @@ function SchemaField({
         <div className="field">
           <span>{field.label}</span>
           <FieldDescription>{field.description}</FieldDescription>
-          <CloudinaryThumbnailPicker
+          <MediaPicker
             value={String(draft.thumbnail ?? "")}
             previewClassName="w-1/2"
             error={error}
             disabled={readOnly}
-            onChange={(publicId) => set(field.key, publicId)}
-            onBlur={(publicId) => onBlur(field.key, publicId)}
+            onSelect={(items) => set(field.key, items[0]?.id ?? "")}
             onError={(message) => setFieldError(field.key, message)}
           />
         </div>

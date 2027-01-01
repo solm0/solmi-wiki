@@ -16,6 +16,6 @@ export default function PreviewContent({ post }: { post: Post }) {
   }, [post.id]);
   return <article className={`${maruburi.className} px-5 py-14 leading-[2em] font-serif text-text-900`}>
     <h1 className={`${maruburi_bold.className} mb-12 text-3xl leading-[1.5em]`}>{post.title}</h1>
-    {post.content && <Content post={post.content.document} places={post.places} muteMedia preview />}
+    {post.content && <Content post={post.content.document} places={post.places} preview />}
   </article>;
 }

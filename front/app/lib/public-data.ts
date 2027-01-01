@@ -16,7 +16,6 @@ type ExportedPost = {
   externalLink?: string | null;
   contentVersion?: number;
   content?: unknown;
-  muteMedia?: boolean;
   order?: number | null;
   places?: Place[];
 };
@@ -37,7 +36,6 @@ function toPost(item: ExportedPost): Post {
     work: Boolean(item.work),
     thumbnail: item.thumbnail ?? undefined,
     externalLink: item.externalLink ?? undefined,
-    muteMedia: Boolean(item.muteMedia),
     status: "published",
     chron: {},
     order: item.order ?? undefined,
@@ -94,4 +92,8 @@ export function loadTopKeywordsByTag(): Record<string, string[]> {
     result[name] = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([keyword]) => keyword);
   }
   return result;
+}
+
+export function getPhotobook() {
+  return json<{postId:string; title:string; images:{imageSrc:string;alt:string}[]}[]>("photobook_images.json");
 }

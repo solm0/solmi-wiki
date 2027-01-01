@@ -9,7 +9,6 @@ export type Post = {
   tags: Tag;
   keywords: Keyword[];
   work: boolean;
-  muteMedia: boolean;
   status: 'published' | 'draft';
   chron: {
     year?: string;
@@ -280,6 +279,7 @@ export type CarouselNode = {
 }
 
 export type CarouselItem = {
+  poster?: string,
   alt: string,
   imageSrc: string,
   type: string,

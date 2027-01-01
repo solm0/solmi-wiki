@@ -3,6 +3,7 @@
 import { Post } from "@/app/lib/type"
 import Link from "next/link"
 import { ArrowUpRight } from "lucide-react"
+import { bypassOptimization } from "@/app/lib/media";
 import Image from "next/image"
 import { maruburi_bold } from "../lib/localfont"
 import { useState } from "react"
@@ -48,15 +49,8 @@ export function CardMd({post, label}: {post: Post | null, label?: string}) {
   )
 }
 
-const cloudName = "dpqjfptr6";
-const transformations = "f_auto,q_auto,w_400,c_fill";
 
 export function CardLg({posts}: {posts: Post[]}) {
-  const generateUrl = (id: string) => {
-    const publicId = id;
-    return `https://res.cloudinary.com/${cloudName}/image/upload/${transformations}/${publicId}.jpg`;
-  }
-
   const [hovered, setHovered] = useState<string | null>(null);
 
   return (
@@ -71,12 +65,12 @@ export function CardLg({posts}: {posts: Post[]}) {
         >
           {post.thumbnail ?
             <Image
-              src={generateUrl(post.thumbnail)}
+              src={post.thumbnail}
               width={800}
               height={800}
               className="h-32 w-32 md:h-full md:w-full object-cover rounded-sm cursor-pointer"
               alt={post.id}
-              unoptimized
+              unoptimized={bypassOptimization(post.thumbnail)}
             />
             :
             <Image
@@ -115,9 +109,8 @@ export function CardXl({posts}: {posts: Post[]}) {
                 return (
                   <div key={idx} className="flex gap-1 w-auto shrink-0">
                     {img.props.items.slice(0,2).map((item, idx) => {
-                      const publicId = item.imageSrc;
-                      const transformationsXl = "f_auto,q_auto";
-                      const imageUrl = `https://res.cloudinary.com/${cloudName}/image/upload/${transformationsXl}/${publicId}.jpg`;
+                      if (item.type === "video" || item.type === "audio") return null;
+                      const imageUrl = item.imageSrc;
 
                       return (
                         <div
@@ -130,7 +123,7 @@ export function CardXl({posts}: {posts: Post[]}) {
                             height={800}
                             className="h-full w-auto object-contain rounded-sm"
                             alt={item.alt}
-                            unoptimized
+                            unoptimized={bypassOptimization(imageUrl)}
                           />
                         </div>
                       )

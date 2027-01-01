@@ -25,8 +25,8 @@ export function isValidUrl(value: string) {
   }
 }
 
-function isValidCloudinaryPublicId(value: string) {
-  return !/^https?:\/\//i.test(value) && /^[\p{L}\p{N}_.\/ -]+$/u.test(value);
+function isValidMediaId(value: string) {
+  return /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 }
 
 export function validateEditorField(
@@ -44,10 +44,10 @@ export function validateEditorField(
     return { field: field.key, message: "Enter a valid date." };
   if (field.valueType === "url" && !isValidUrl(text))
     return { field: field.key, message: "Enter a valid URL." };
-  if (field.valueType === "cloudinaryPublicId" && !isValidCloudinaryPublicId(text))
+  if (field.valueType === "mediaId" && !isValidMediaId(text))
     return {
       field: field.key,
-      message: "Enter a Cloudinary image public ID, not a URL.",
+      message: "Choose an image from the media library.",
     };
 
   const needsNumber =

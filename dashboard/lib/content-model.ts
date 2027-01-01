@@ -119,7 +119,7 @@ function componentNode(node: LegacyNode, index: number): EditorNode | null {
     const rawItems = Array.isArray(node.props?.items) ? node.props.items : [];
     return { type: "carousel", attrs: { blockId: id, items: rawItems.map((item, itemIndex) => {
       const value = item && typeof item === "object" ? item as Record<string, unknown> : {};
-      return { id: String(value.id ?? `${id}-media-${itemIndex}`), alt: String(value.alt ?? ""), imageSrc: String(value.imageSrc ?? ""), type: ["image", "video", "audio"].includes(String(value.type)) ? value.type : "image", fit: value.fit === "hor" ? "hor" : "ver", isGif: Boolean(value.isGif) };
+      return { id: String(value.id ?? `${id}-media-${itemIndex}`), alt: String(value.alt ?? ""), mediaId: String(value.mediaId ?? value.imageSrc ?? ""), type: ["image", "video", "audio"].includes(String(value.type)) ? value.type : "image", fit: value.fit === "hor" ? "hor" : "ver", isGif: Boolean(value.isGif) };
     }) } };
   }
   if (component === "iframe") {

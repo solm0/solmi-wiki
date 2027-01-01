@@ -1,3 +1,4 @@
+import { bypassOptimization } from "@/app/lib/media";
 import Image from "next/image";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { CarouselItem } from "../lib/type";
@@ -16,15 +17,6 @@ export default function ImageModal({
   const MAX_SCALE = 5;
   const TAP_MOVE_THRESHOLD = 8;
   const MULTI_TOUCH_TAP_GUARD_MS = 250;
-
-  const generateUrl = (idx: number) => {
-    const cloudName = "dpqjfptr6";
-    const publicId = items[idx]?.imageSrc;
-    const transformations = items[idx]?.isGif
-      ? "f_auto,q_auto"
-      : "f_auto,q_auto,c_fill";
-    return `https://res.cloudinary.com/${cloudName}/image/upload/${transformations}/${publicId}.jpg`;
-  }
 
   const [scale, setScale] = useState(0.8);
   const [translate, setTranslate] = useState({ x: 0, y: 0 });
@@ -337,10 +329,10 @@ export default function ImageModal({
         <Image
           width={800}
           height={800}
-          src={generateUrl(idx)}
+          src={items[idx].imageSrc}
           className="w-auto h-auto object-left-top rounded-sm cursor-pointer"
           alt={items[idx]?.alt}
-          unoptimized
+          unoptimized={bypassOptimization(items[idx].imageSrc)}
         />
       </div>
 

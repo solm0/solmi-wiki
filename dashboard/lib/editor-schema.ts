@@ -12,7 +12,7 @@ export type EditorFieldType =
   | "parentPost"
   | "checkbox";
 export type EditorWidth = "full" | "half" | "fifth";
-export type EditorValueType = "number" | "date" | "url" | "cloudinaryPublicId";
+export type EditorValueType = "number" | "date" | "url" | "mediaId";
 export type EditorField = {
   key: string;
   label: string;
@@ -48,7 +48,7 @@ export type EditorCollectionSchema = {
 export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
   posts: {
     sections: [
-      { id: "post-details", fields: ["title", "publishedAt", "status", "content", "tagId", "work", "muteMedia"] },
+      { id: "post-details", fields: ["title", "publishedAt", "status", "content", "tagId", "work"] },
       { id: "post-hierarchy", fields: ["parentPost", "childIds"] },
       { id: "post-media", fields: ["thumbnail", "externalLink"] },
       { id: "post-readonly", fields: ["id", "keywordIds", "placeIds"] },
@@ -99,13 +99,6 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       row: "flags",
     },
     {
-      key: "muteMedia",
-      label: "Mute media",
-      type: "checkbox",
-      width: "full",
-      row: "flags",
-    },
-    {
       key: "parentPost",
       label: "Parent post",
       type: "parentPost",
@@ -122,9 +115,9 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       label: "Thumbnail",
       type: "text",
       width: "full",
-      description: "Cloudinary image public ID. This applies only to 'work' type posts.",
+      description: "Choose an image from the media library. This applies only to 'work' type posts.",
       placeholder: "image_public_id",
-      valueType: "cloudinaryPublicId",
+      valueType: "mediaId",
     },
     {
       key: "externalLink",

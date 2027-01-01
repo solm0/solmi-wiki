@@ -89,7 +89,9 @@ export default function InspectSearch() {
     if (!mount) return;
     try {
       await Promise.all([loadAsset("link", "/pagefind/pagefind-ui.css"), loadAsset("script", "/pagefind/pagefind-ui.js")]);
+      if (modal.hidden || !modal.isConnected || uiRef.current) return;
       uiRef.current = new window.PagefindUI!({ element: mount, bundlePath: "/pagefind/", showImages: false, resetStyles: true, translations: englishTranslations });
+      mount.querySelector<HTMLInputElement>(".pagefind-ui__search-input")?.focus({ preventScroll: true });
       applyPagefindTailwindClasses(mount);
       styleObserverRef.current = new MutationObserver(() => applyPagefindTailwindClasses(mount));
       styleObserverRef.current.observe(mount, { childList: true, subtree: true });

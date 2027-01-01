@@ -1,3 +1,4 @@
+import {watch} from 'node:fs';
 import dotenv from 'dotenv';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -47,10 +48,13 @@ async function sync() {
 }
 
 async function main() {
+  let revision = 0;
+  const watcher = process.env.MEDIA_ROOT ? watch(process.env.MEDIA_ROOT, {recursive:true}, () => { revision++; }) : undefined;
+  let observed = revision;
   await sync();
   console.log('Watching dashboard content for public-data exports.');
-  const timer = setInterval(() => { sync().catch((error) => console.error(error)); }, 1000);
-  const close = async () => { clearInterval(timer); await pool.end(); process.exit(0); };
+  const timer = setInterval(() => { if (!exporting && observed !== revision) { observed = revision; lastVersion = ''; } sync().catch((error) => console.error(error)); }, 1000);
+  const close = async () => { watcher?.close(); clearInterval(timer); await pool.end(); process.exit(0); };
   process.on('SIGINT', close);
   process.on('SIGTERM', close);
 }

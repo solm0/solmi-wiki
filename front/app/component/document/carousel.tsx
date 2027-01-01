@@ -1,24 +1,15 @@
 'use client'
 
-import { CarouselItem, CarouselNode } from "@/app/lib/type";
+import { CarouselNode } from "@/app/lib/type";
 import { pretendard } from "@/app/lib/localfont";
+import { bypassOptimization } from "@/app/lib/media";
 import Image from 'next/image';
 import { useState } from "react";
 import ImageModal from "../ImageModal";
 
-function mediaUrl(item: CarouselItem) {
-  const type = item.type === 'audio' || item.type === 'video' ? 'video' : 'image';
-  const extension = item.type === 'audio' ? 'mp3' : item.type === 'video' ? 'mp4' : 'jpg';
-  const transformations = item.type === 'video'
-    ? 'c_limit,w_1280,h_720/q_auto/f_auto'
-    : item.isGif ? 'f_auto,q_auto' : 'f_auto,q_auto,c_fill';
-  return `https://res.cloudinary.com/dpqjfptr6/${type}/upload/${transformations}/${item.imageSrc}.${extension}`;
-}
-
-export default function Carousel({ carIdx, carousel, muteMedia, preview = false }: {
+export default function Carousel({ carIdx, carousel, preview = false }: {
   carIdx: number;
   carousel: CarouselNode;
-  muteMedia: boolean;
   preview?: boolean;
 }) {
   const [modalIndex, setModalIndex] = useState<number | null>(null);
@@ -38,16 +29,16 @@ export default function Carousel({ carIdx, carousel, muteMedia, preview = false 
             <div key={index} className={`flex shrink-0 flex-col gap-1 ${horizontalFit ? 'w-full' : 'w-max'}`}>
               {item.type === 'audio' ? (
                 <div className="flex min-h-20 items-center py-3">
-                  <audio controls className="w-80 max-w-full" src={mediaUrl(item)}>
+                  <audio controls className="w-80 max-w-full" src={item.imageSrc}>
                     Your browser does not support the audio tag.
                   </audio>
                 </div>
               ) : item.type === 'video' ? (
-                <video src={mediaUrl(item)} preload="none" playsInline controls muted={muteMedia} className={mediaClass} />
+                <video poster={item.poster} src={item.imageSrc} preload="none" playsInline controls className={mediaClass} />
               ) : (
                 <div className={`${horizontalFit ? 'w-full' : 'w-fit'} ${!loadedMap[index] ? 'bg-button-100 animate-pulse' : ''}`}>
                   <Image
-                    src={mediaUrl(item)}
+                    src={item.imageSrc}
                     width={800}
                     height={800}
                     className={`${mediaClass} rounded-sm ${preview ? '' : 'cursor-pointer'} transition-opacity duration-300 ${loadedMap[index] ? 'opacity-100' : 'opacity-0'}`}
@@ -55,7 +46,7 @@ export default function Carousel({ carIdx, carousel, muteMedia, preview = false 
                     id={`img-${carIdx}-${index}`}
                     onClick={preview ? undefined : () => setModalIndex(index)}
                     onLoad={() => setLoadedMap((previous) => ({ ...previous, [index]: true }))}
-                    unoptimized
+                    unoptimized={bypassOptimization(item.imageSrc)}
                   />
                 </div>
               )}

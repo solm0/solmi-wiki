@@ -30,7 +30,6 @@ export const postFields: ListField[] = [
     relation: "Keyword",
   },
   { key: "work", label: "Work", kind: "boolean", sortable: true },
-  { key: "muteMedia", label: "Mute Media", kind: "boolean", sortable: true },
   { key: "order", label: "Order", kind: "number", sortable: true },
   {
     key: "status",

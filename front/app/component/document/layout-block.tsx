@@ -4,12 +4,10 @@ import Content from "../content";
 
 export default function LayoutBlock({
   layout,
-  muteMedia,
   occurrences,
   preview,
 }: {
   layout: LayoutNode;
-  muteMedia: boolean;
   occurrences?: PlaceOccurrence[];
   preview?: boolean;
 }) {
@@ -29,7 +27,6 @@ export default function LayoutBlock({
         >
           <Content
             post={layout.children?.[idx].children}
-            muteMedia={muteMedia}
             occurrences={occurrences}
             preview={preview}
           />

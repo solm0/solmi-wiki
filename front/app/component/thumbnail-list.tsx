@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Post } from "../lib/type";
+import { bypassOptimization } from "@/app/lib/media";
 import Image from "next/image";
 
 export default function ThumbnailList({ 
@@ -31,10 +32,7 @@ export default function ThumbnailList({
     router.push(`/${href}?${newParams.toString()}`);
   }
 
-  const cloudName = "dpqjfptr6";
-  const publicId = note.thumbnail;
-  const transformations = "f_auto,q_auto,w_400,c_fill";
-  const imageUrl = `https://res.cloudinary.com/${cloudName}/image/upload/${transformations}/${publicId}.jpg`;
+  const imageUrl = note.thumbnail ?? "";
 
   return (
     <div
@@ -58,7 +56,7 @@ export default function ThumbnailList({
         className={clsx("saturate-140 object-cover object-center w-full h-full transition-[filter] duration-300",
           hovered === note.id ? "grayscale-0" : 'grayscale-100'
         )}
-        unoptimized
+        unoptimized={bypassOptimization(imageUrl)}
       />
 
       <div

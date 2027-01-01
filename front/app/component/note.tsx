@@ -136,7 +136,6 @@ export default function Note({
             <Content
               post={post.content.document}
               places={post.places}
-              muteMedia={post.muteMedia}
             />
           )
         }

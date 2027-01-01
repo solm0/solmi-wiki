@@ -54,3 +54,7 @@ keystone.db
 
 schema.graphql
 schema.prisma
+
+# Local migration reports, snapshots and generated media
+dashboard/.media/
+front/public/media/

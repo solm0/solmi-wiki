@@ -17,7 +17,7 @@ import { SortableContext, arrayMove, horizontalListSortingStrategy, sortableKeyb
 import { CSS } from "@dnd-kit/utilities";
 import { SingleCombobox, type ComboboxOption } from "./single-combobox";
 import { IconButton } from "./icon-button";
-import { CloudinaryThumbnailPicker } from "./cloudinary-thumbnail-picker";
+import { MediaPicker, mediaPreview, type Asset } from "./media-picker";
 import { editorSchemas } from "@/lib/editor-schema";
 import { validateEditorField, type FieldError } from "@/lib/editor-validation";
 import { ConfirmModal, ContentModal, ModalActions, ModalHeading } from "./content-modal";
@@ -26,7 +26,7 @@ import { button, dangerButton, field, input, primaryButton } from "./ui";
 type MediaItem = {
   id: string;
   alt: string;
-  imageSrc: string;
+  mediaId: string;
   type: "image" | "video" | "audio";
   fit: "ver" | "hor";
   isGif: boolean;
@@ -170,36 +170,31 @@ function NoticeView(props: ViewProps) {
   return <TextComponent {...props}><div className={`notice-editor notice-${intent}`}><span contentEditable={false} className="notice-icon"><Icon size={16} aria-hidden="true" /></span><NodeViewContent className="notice-content" /></div><div className="notice-meta"><BlockDropdown value={intent} options={intents} onChange={(next) => props.updateAttributes({ intent: next })} /></div></TextComponent>;
 }
 
-function cloudinaryPreview(item: MediaItem) {
-  if (!item.imageSrc) return "";
-  if (/^https?:\/\//.test(item.imageSrc)) return item.imageSrc;
-  const transforms = item.isGif ? "q_auto,w_400" : "f_auto,q_auto,w_400";
-  return `https://res.cloudinary.com/dpqjfptr6/${item.type === "audio" ? "video" : item.type}/upload/${transforms}/${item.imageSrc}${item.isGif ? ".gif" : ".jpg"}`;
+function assetProps(asset: Asset) {
+  return {mediaId:asset.id, type:asset.kind, isGif:asset.path.toLowerCase().endsWith(".gif")};
 }
-const emptyMedia = (): MediaItem => ({ id: crypto.randomUUID(), alt: "", imageSrc: "", type: "image", fit: "ver", isGif: false });
+const emptyMedia = (): MediaItem => ({ id: crypto.randomUUID(), alt: "", mediaId: "", type: "image", fit: "ver", isGif: false });
 
-function CarouselMediaModal({ item, onClose, onSave }: { item?: MediaItem; onClose: () => void; onSave: (item: MediaItem, additionalPublicIds: string[]) => void }) {
+function CarouselMediaModal({ item, onClose, onSave }: { item?: MediaItem; onClose: () => void; onSave: (item: MediaItem, additionalAssets: Asset[]) => void }) {
   const [draft, setDraft] = useState<MediaItem>(item ?? emptyMedia());
-  const [additionalPublicIds, setAdditionalPublicIds] = useState<string[]>([]);
+  const [additionalAssets, setAdditionalAssets] = useState<Asset[]>([]);
   const [mediaError, setMediaError] = useState<string>();
   const update = (values: Partial<MediaItem>) => setDraft((current) => ({ ...current, ...values }));
   return <ContentModal label={item ? "Edit carousel media" : "Add carousel media"} className="max-w-[44rem]" onClose={onClose}>
     <div className="grid gap-4">
       <h2 className="m-0 text-lg font-semibold">{item ? "Edit media" : "Add media"}</h2>
-      <CloudinaryThumbnailPicker key={draft.imageSrc} value={draft.imageSrc} error={mediaError} onChange={(imageSrc) => { setMediaError(undefined); update({ imageSrc }); }} onBlur={(imageSrc) => update({ imageSrc })} onError={setMediaError} multiple insertCaption="Add to carousel" onSelectAssets={(publicIds) => setAdditionalPublicIds(publicIds.slice(1))} />
-      {additionalPublicIds.length > 0 && <p className="m-0 text-sm text-[#71808a]">{additionalPublicIds.length} additional media item{additionalPublicIds.length === 1 ? "" : "s"} will be added.</p>}
+      <MediaPicker value={draft.mediaId} error={mediaError} onError={setMediaError} multiple onSelect={(items) => { update(assetProps(items[0])); setAdditionalAssets(items.slice(1)); }} />
+      {additionalAssets.length > 0 && <p className="m-0 text-sm text-[#71808a]">{additionalAssets.length} additional media item{additionalAssets.length === 1 ? "" : "s"} will be added.</p>}
       <label className={field}><span>Alternative text</span><input className={input} value={draft.alt} onChange={(event) => update({ alt: event.target.value })} /></label>
-      <div className={field}><span>Type</span><SingleCombobox selectOnly options={[{ id: "image", label: "Image" }, { id: "video", label: "Video" }, { id: "audio", label: "Audio" }]} selectedId={draft.type} placeholder="Select type" onChange={(type) => type && update({ type: type as MediaItem["type"] })} /></div>
       <div className={field}><span>Fit</span><SingleCombobox selectOnly options={[{ id: "ver", label: "Vertical" }, { id: "hor", label: "Horizontal" }]} selectedId={draft.fit} placeholder="Select fit" onChange={(fit) => fit && update({ fit: fit as MediaItem["fit"] })} /></div>
-      <label className="check"><input type="checkbox" checked={draft.isGif} onChange={(event) => update({ isGif: event.target.checked })} /> GIF</label>
-      <div className="flex justify-between gap-2"><span>{item && <button type="button" className={dangerButton} onClick={() => onSave({ ...draft, id: "" }, [])}>Delete media</button>}</span><div className="flex gap-2"><button type="button" className={button} onClick={onClose}>Cancel</button><button type="button" className={primaryButton} onClick={() => { if (!draft.imageSrc.trim()) { setMediaError("Choose a Cloudinary media item."); return; } if (!mediaError) onSave(draft, additionalPublicIds); }}>Save</button></div></div>
+      <div className="flex justify-between gap-2"><span>{item && <button type="button" className={dangerButton} onClick={() => onSave({ ...draft, id: "" }, [])}>Delete media</button>}</span><div className="flex gap-2"><button type="button" className={button} onClick={onClose}>Cancel</button><button type="button" className={primaryButton} onClick={() => { if (!draft.mediaId.trim()) { setMediaError("Choose a media item."); return; } if (!mediaError) onSave(draft, additionalAssets); }}>Save</button></div></div>
     </div>
   </ContentModal>;
 }
 
 function CarouselThumb({ item, active, dragging, onSelect, onEdit }: { item: MediaItem; active: boolean; dragging: boolean; onSelect: () => void; onEdit: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: item.id });
-  return <div ref={setNodeRef} className={`group relative aspect-[4/3] h-16 shrink-0 overflow-hidden rounded-[.35rem] bg-[#eef0f2] ${dragging ? "opacity-0" : ""}`} style={{ transform: CSS.Transform.toString(transform), transition }} onMouseDown={(event) => event.stopPropagation()} {...attributes} {...listeners}><button type="button" className="size-full" aria-label={`Preview ${item.alt || "media"}`} onClick={onSelect}><img className={`size-full object-cover transition-opacity ${active ? "opacity-100" : "opacity-70 group-hover:opacity-40"}`} src={cloudinaryPreview(item)} alt="" /></button><IconButton className="pointer-events-none invisible absolute right-1 top-1 z-1 size-6 bg-white/90 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100" aria-label={`Edit ${item.alt || "media"}`} onMouseDown={(event) => event.stopPropagation()} onClick={onEdit}><Pencil size={14} /></IconButton></div>;
+  return <div ref={setNodeRef} className={`group relative aspect-[4/3] h-16 shrink-0 overflow-hidden rounded-[.35rem] bg-[#eef0f2] ${dragging ? "opacity-0" : ""}`} style={{ transform: CSS.Transform.toString(transform), transition }} onMouseDown={(event) => event.stopPropagation()} {...attributes} {...listeners}><button type="button" className="size-full" aria-label={`Preview ${item.alt || "media"}`} onClick={onSelect}><img className={`size-full object-cover transition-opacity ${active ? "opacity-100" : "opacity-70 group-hover:opacity-40"}`} src={mediaPreview(item.mediaId)} alt="" /></button><IconButton className="pointer-events-none invisible absolute right-1 top-1 z-1 size-6 bg-white/90 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100" aria-label={`Edit ${item.alt || "media"}`} onMouseDown={(event) => event.stopPropagation()} onClick={onEdit}><Pencil size={14} /></IconButton></div>;
 }
 
 function CarouselView(props: ViewProps) {
@@ -213,10 +208,10 @@ function CarouselView(props: ViewProps) {
   const active = items[activeIndex];
   const blockId = String(props.node.attrs.blockId ?? "");
   const update = (next: MediaItem[]) => { props.updateAttributes({ items: next }); if (!next.some((item) => item.id === activeId)) setActiveId(next[0]?.id); };
-  const save = (next: MediaItem, additionalPublicIds: string[]) => {
+  const save = (next: MediaItem, additionalAssets: Asset[]) => {
     if (!next.id) { update(items.filter((item) => item.id !== activeId)); setEditingId(null); return; }
     const exists = items.some((item) => item.id === next.id);
-    const additions = additionalPublicIds.map((imageSrc) => ({ ...emptyMedia(), imageSrc, type: next.type, fit: next.fit, isGif: next.isGif }));
+    const additions = additionalAssets.map(asset => ({...emptyMedia(), ...assetProps(asset), fit: next.fit}));
     const result = exists ? items.map((item) => item.id === next.id ? next : item) : [...items, next];
     update([...result, ...additions]); setActiveId(next.id); setEditingId(null);
   };
@@ -260,7 +255,7 @@ function CarouselView(props: ViewProps) {
   }, [blockId, items]);
   return <><ComponentFrame bare {...props}><div data-carousel-id={blockId} className="min-w-0">
     <div className="relative grid aspect-video w-full min-w-0 min-h-0 place-items-center overflow-hidden rounded-[.45rem] bg-[#f1f2f3]">
-      {active?.imageSrc ? <img className="absolute inset-0 block size-full max-h-full max-w-full object-contain" src={cloudinaryPreview(active)} alt={active.alt} /> : <span className="text-sm text-[#71808a]">Add media to start this carousel.</span>}
+      {active?.mediaId ? <img className="absolute inset-0 block size-full max-h-full max-w-full object-contain" src={mediaPreview(active.mediaId)} alt={active.alt} /> : <span className="text-sm text-[#71808a]">Add media to start this carousel.</span>}
       {activeIndex > 0 && <IconButton className="absolute left-3 top-1/2 -translate-y-1/2 bg-white/90 shadow" aria-label="Previous media" onMouseDown={(event) => event.stopPropagation()} onClick={() => setActiveId(items[activeIndex - 1].id)}><ChevronLeft size={18} /></IconButton>}
       {activeIndex < items.length - 1 && <IconButton className="absolute right-3 top-1/2 -translate-y-1/2 bg-white/90 shadow" aria-label="Next media" onMouseDown={(event) => event.stopPropagation()} onClick={() => setActiveId(items[activeIndex + 1].id)}><ChevronRight size={18} /></IconButton>}
     </div>

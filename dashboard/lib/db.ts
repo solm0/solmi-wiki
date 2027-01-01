@@ -1,4 +1,5 @@
 import "server-only";
+import { mediaReferences } from "./media-references";
 import { randomUUID } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 import { convertLegacyDocument, type ConvertedDocument } from "./content-model";
@@ -33,7 +34,7 @@ function databaseUrl() {
   return process.env.DATABASE_URL;
 }
 
-function getPool() {
+export function getPool() {
   pool ??= new Pool({ connectionString: databaseUrl(), max: 3 });
   return pool;
 }
@@ -90,7 +91,6 @@ export type Item = {
   keywordIds?: string[];
   placeIds?: string[];
   work?: boolean;
-  muteMedia?: boolean;
   order?: string;
   childIds?: string[];
   parentPost?: Option | null;
@@ -298,7 +298,6 @@ export async function getItem(
       keywordIds: keywords.rows.map((x) => x.id),
       placeIds: places.rows.map((x) => x.id),
       work: !!row.work,
-      muteMedia: !!row.muteMedia,
       order: row.order?.toString() ?? "",
       childIds: children.rows.map((child) => child.id),
       parentPost: parent?.rows[0] ?? null,
@@ -545,20 +544,36 @@ async function writePost(item: Item, id?: string): Promise<WriteResult> {
       item.externalLink?.trim() || "",
       item.tagId || null,
       !!item.work,
-      !!item.muteMedia,
       item.order ? Number(item.order) : null,
     ];
     if (id)
       await client.query(
-        `UPDATE "Post" SET "title"=$1,"publishedAt"=CASE WHEN "publishedAt"::date=$2::date THEN "publishedAt" ELSE $2::date::timestamp END,"status"=$3,"thumbnail"=$4,"externalLink"=$5,"tags"=$6,"work"=$7,"muteMedia"=$8,"order"=$9 WHERE "id"=$10`,
+        `UPDATE "Post" SET "title"=$1,"publishedAt"=CASE WHEN "publishedAt"::date=$2::date THEN "publishedAt" ELSE $2::date::timestamp END,"status"=$3,"thumbnail"=$4,"externalLink"=$5,"tags"=$6,"work"=$7,"order"=$8 WHERE "id"=$9`,
         [...values, id],
       );
     else
       await client.query(
-        `INSERT INTO "Post" ("id","title","publishedAt","status","thumbnail","externalLink","tags","work","muteMedia","order","content") VALUES ($10,$1,$2,$3,$4,$5,$6,$7,$8,$9,$11::jsonb)`,
+        `INSERT INTO "Post" ("id","title","publishedAt","status","thumbnail","externalLink","tags","work","order","content") VALUES ($9,$1,$2,$3,$4,$5,$6,$7,$8,$10::jsonb)`,
         [...values, postId, JSON.stringify([])],
       );
     const content = item.content ?? emptyDocument();
+    const media = mediaReferences(content, item.thumbnail);
+    if (media.length) {
+      const available = await client.query<{id:string;kind:string}>(
+        `SELECT id, kind FROM "Media" WHERE id::text=ANY($1) AND status='available'`,
+        [media.map(ref => ref.key)],
+      );
+      const kinds = new Map(available.rows.map(row => [row.id, row.kind]));
+      const errors: FieldError[] = blockErrorTargets(content, node =>
+        node.type === "carousel" && mediaReferences(node.attrs?.items).some(ref => kinds.get(ref.key) !== ref.kind)
+      ).map(target => ({ field: "content", message: "Choose a replacement for unavailable carousel media.", target }));
+      if (item.thumbnail && kinds.get(item.thumbnail) !== "image")
+        errors.push({ field: "thumbnail", message: "Choose an available image." });
+      if (errors.length) {
+        await client.query("ROLLBACK");
+        return { errors };
+      }
+    }
     const childErrors = await validateChildren(client, postId, item.childIds ?? []);
     if (childErrors.length) {
       await client.query("ROLLBACK");

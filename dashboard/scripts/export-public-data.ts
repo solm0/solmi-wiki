@@ -1,3 +1,5 @@
+import { exportMedia } from "./media-export";
+import { photobookEntries } from "../lib/media-references";
 import dotenv from 'dotenv';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -14,7 +16,6 @@ type PublicPostRow = {
   contentVersion: number | null;
   thumbnail: string | null;
   work: boolean;
-  muteMedia: boolean;
   order: number | null;
   externalLink: string | null;
   parentPostId: string | null;
@@ -54,13 +55,13 @@ export async function exportPublicData() {
   try {
     const postsResult = await pool.query<PublicPostRow>(`
       SELECT p."id", p."title", p."publishedAt", COALESCE(dpc."content", p."content") AS "content",
-        dpc."contentVersion", p."thumbnail", p."work", p."muteMedia", p."order", p."externalLink", p."parentPostId", p."childOrder",
+        dpc."contentVersion", p."thumbnail", p."work", p."order", p."externalLink", p."parentPostId", p."childOrder",
         t."id" AS "tagId", t."name" AS "tagName"
       FROM "Post" p
       LEFT JOIN "DashboardPostContent" dpc ON dpc."postId" = p."id"
       LEFT JOIN "Tag" t ON t."id" = p."tags"
       WHERE p."status" = 'published'
-      ORDER BY p."publishedAt" DESC
+      ORDER BY p."publishedAt" DESC, p.id ASC
     `);
 
     const keywordResult = await pool.query<{ postId: string; id: string; name: string }>(`
@@ -88,6 +89,7 @@ export async function exportPublicData() {
       }]);
     }
 
+    await exportMedia(pool, postsResult.rows, path.dirname(outputRoot));
     await rm(postsOutputRoot, { recursive: true, force: true });
     await Promise.all([
       'all_posts.json',
@@ -112,12 +114,12 @@ export async function exportPublicData() {
         ...index.find((item) => item.id === post.id),
         contentVersion: post.contentVersion ?? 1,
         content: post.content,
-        muteMedia: post.muteMedia,
         order: post.order,
         places: placesByPost.get(post.id) ?? [],
       };
       await writeFile(path.join(postsOutputRoot, `${post.id}.json`), JSON.stringify(document));
     }));
+    await writeFile(path.join(outputRoot, 'photobook_images.json'), JSON.stringify(photobookEntries(postsResult.rows)));
     await writeFile(path.join(outputRoot, 'posts-index.json'), JSON.stringify(index));
     await writeFile(path.join(outputRoot, 'manifest.json'), JSON.stringify({ generatedAt: new Date().toISOString(), posts: index.length }));
 

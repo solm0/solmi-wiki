@@ -27,14 +27,12 @@ function legacyPlaceBlockId(document: RichTextNode, fallback?: string) {
 function ContentItem({
   document, idx,
   placesData, occurrence,
-  muteMedia,
   preview,
 }:{
   document: RichTextNode;
   idx: number;
   placesData?: PlaceOccurrence[];
   occurrence?: PlaceOccurrence;
-  muteMedia: boolean;
   preview: boolean;
 }) {
   switch (document.type) {
@@ -66,7 +64,7 @@ function ContentItem({
       )
     case 'layout':
       return (
-        <LayoutBlock layout={document} muteMedia={muteMedia} occurrences={placesData} preview={preview} />
+        <LayoutBlock layout={document} occurrences={placesData} preview={preview} />
       )
     case 'place':
       if (!document.attrs?.placeId || !document.attrs.blockId) return null;
@@ -95,14 +93,13 @@ function ContentItem({
           )
         case 'carousel':
           return (
-            <Carousel carIdx={idx} carousel={document} muteMedia={muteMedia} preview={preview} />
+            <Carousel carIdx={idx} carousel={document} preview={preview} />
           )
         case 'iframe':
           if (preview) return null;
           return (
             <Iframe
               src={document.children?.[0].children?.[0].text}
-              muted={muteMedia}
             />
           )
         case 'place':
@@ -123,11 +120,10 @@ function ContentItem({
 }
 
 export default function Content({
-  post, places, muteMedia = false, occurrences: suppliedOccurrences, preview = false,
+  post, places, occurrences: suppliedOccurrences, preview = false,
 }: {
   post: RichTextNode[];
   places?: Place[];
-  muteMedia?: boolean;
   occurrences?: PlaceOccurrence[];
   preview?: boolean;
 }) {
@@ -154,7 +150,6 @@ export default function Content({
               idx={idx}
               placesData={occurrences}
               occurrence={occurrence}
-              muteMedia={muteMedia}
               preview={preview}
             />
           </div>

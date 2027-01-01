@@ -35,7 +35,6 @@ export default async function CreatePage({
           keywordIds: [],
           placeIds: [],
           work: false,
-          muteMedia: false,
           order: "",
         }
       : {

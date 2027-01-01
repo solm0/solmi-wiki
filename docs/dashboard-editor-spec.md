@@ -69,7 +69,7 @@ Editable fields, in this order:
 5. `thumbnail`, `externalLink` — optional URL/text fields.
 6. `tags` — optional one-to-one legacy Tag relation.
 8. `keywords`, `places`, `links`, `backlinks` — relationship selectors.
-9. `work`, `disclaimerOn`, `muteMedia` — Boolean controls.
+9. `work`, `disclaimerOn` — Boolean controls.
 10. `order` — optional numeric field.
 11. immutable `id` — read-only.
 
