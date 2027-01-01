@@ -107,7 +107,7 @@ export default function Note({
     <article
       className={clsx(
         maruburi.className,
-        "flex flex-col gap-12 w-full leading-[2em] font-serif",
+        "flex flex-col gap-12 w-full leading-[2.1rem] font-serif",
       )}
     >
       <div className="relative h-auto w-auto">

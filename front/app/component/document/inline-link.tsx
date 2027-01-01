@@ -12,12 +12,11 @@ export default function InlineLink({
       <Link
         href={`${link.href}`}
         target="_blank"
-        className="underline underline-offset-[0.4em] decoration-text-900 decoration-[1px] hover:text-text-700 hover:decoration-text-700 transition-colors duration-300"
+        className="underline underline-offset-[0.35rem] decoration-1 text-text-800/80 decoration-text-600 hover:text-text-700 transition-colors duration-300"
       >
         {link.children?.map((child, idx) => 
           <InlineText key={idx} text={child} />
         )}
-        <span> ↗</span>
       </Link>
     </span>
   )

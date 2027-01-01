@@ -68,7 +68,7 @@ export default function InlineInternalLink({ internalLink, internalLinkComponent
     hovered.current = true;
     cancel();
     const top = window.top;
-    if (!top || !top.matchMedia('(min-width: 768px)').matches) return;
+    if (!top || !top.matchMedia('(min-width: 640px)').matches) return;
     let depth = Number((window.frameElement as HTMLElement | null)?.dataset.previewDepth ?? 0);
     let current: Window = window;
     let { left, top: y, bottom } = element.getBoundingClientRect();
@@ -89,7 +89,44 @@ export default function InlineInternalLink({ internalLink, internalLinkComponent
       setPosition({ left: Math.max(12, Math.min(left, top.innerWidth - size - 12)), top: above ? y - size - 8 : bottom + 8, size, depth });
     }, 300);
   };
-  return <><Link href={href} target={isPreview ? '_top' : undefined} className="inline underline underline-offset-[0.4em] decoration-text-900 decoration-[1px] hover:text-text-700 hover:decoration-text-700 transition-colors duration-300" onMouseEnter={(event) => enter(event.currentTarget)} onMouseLeave={() => { hovered.current = false; leave(); }} onClick={close}>{label}</Link>
-    {position && window.top && createPortal(<div data-preview-id={getPreviewId()} data-preview-parent={(window.frameElement as HTMLElement | null)?.dataset.previewId} onMouseEnter={() => { hovered.current = true; cancel(); const event = window.top!.document.createEvent('CustomEvent'); event.initCustomEvent('solmi-preview-hold', false, false, getPreviewId()); window.top!.dispatchEvent(event); }} onMouseLeave={() => { hovered.current = false; const event = window.top!.document.createEvent('Event'); event.initEvent('solmi-preview-leave', false, false); window.top!.dispatchEvent(event); }} style={{ position: 'fixed', left: position.left, top: position.top, width: position.size, height: position.size, zIndex: 1000 + position.depth, visibility: ready ? 'visible' : 'hidden' }} className="overflow-hidden rounded-sm border border-text-600 bg-background shadow-lg"><iframe ref={frame} data-preview-id={getPreviewId()} data-preview-depth={position.depth + 1} title="Link preview" src={`/preview/${encodeURIComponent(id)}/${hash}`} className="h-full w-full border-0" /></div>, window.top.document.body)}
+  return <><Link href={href} target={isPreview ? '_top' : undefined} className="inline underline underline-offset-[0.35rem] decoration-text-900 decoration-1 hover:text-text-700 hover:decoration-text-700 transition-colors duration-300" onMouseEnter={(event) => enter(event.currentTarget)} onMouseLeave={() => { hovered.current = false; leave(); }} onClick={close}>{label}</Link>
+    {position && window.top && 
+      createPortal(
+        <div
+          data-preview-id={getPreviewId()}
+          data-preview-parent={(window.frameElement as HTMLElement | null)?.dataset.previewId}
+          onMouseEnter={() => {
+            hovered.current = true; cancel();
+            const event = window.top!.document.createEvent('CustomEvent');
+            event.initCustomEvent('solmi-preview-hold', false, false, getPreviewId());
+            window.top!.dispatchEvent(event);
+          }}
+          onMouseLeave={() => { 
+            hovered.current = false;
+            const event = window.top!.document.createEvent('Event');
+            event.initEvent('solmi-preview-leave', false, false);
+            window.top!.dispatchEvent(event); }}
+            style={{
+              position: 'fixed',
+              left: position.left,
+              top: position.top,
+              width: position.size,
+              height: position.size,
+              zIndex: 1000 + position.depth,
+              visibility: ready ? 'visible' : 'hidden'
+            }}
+            className="overflow-hidden rounded-sm border border-text-600 bg-background shadow-lg"
+        >
+          <iframe
+            ref={frame}
+            data-preview-id={getPreviewId()}
+            data-preview-depth={position.depth + 1}
+            title="Link preview"
+            src={`/preview/${encodeURIComponent(id)}/${hash}`}
+            className="h-full w-full border-0"
+          />
+        </div>,
+      window.top.document.body)
+    }
   </>;
 }

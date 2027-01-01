@@ -75,6 +75,22 @@ export default function Inspector({
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
+    const storageKey = 'note-inspector-open';
+    try {
+      const saved = window.localStorage.getItem(storageKey);
+      if (saved === 'true' || saved === 'false') setIsEnabled('noteInspector', saved === 'true');
+      else if (window.matchMedia('(max-width: 767px)').matches) setIsEnabled('noteInspector', false);
+    } catch {
+      if (window.matchMedia('(max-width: 767px)').matches) setIsEnabled('noteInspector', false);
+    }
+    const unsubscribe = useToggleStore.subscribe((state, previous) => {
+      if (state.toggles.noteInspector === previous.toggles.noteInspector) return;
+      try { window.localStorage.setItem(storageKey, String(state.toggles.noteInspector)); } catch { /* Storage may be unavailable. */ }
+    });
+    return unsubscribe;
+  }, [setIsEnabled]);
+
+  useEffect(() => {
     const media = window.matchMedia('(max-width: 767px)');
     const update = () => setIsMobile(media.matches);
     const onChange = (event: MediaQueryListEvent) => {
@@ -85,7 +101,7 @@ export default function Inspector({
     update();
     media.addEventListener('change', onChange);
     return () => media.removeEventListener('change', onChange);
-  }, [setIsEnabled]);
+  }, []);
 
   const searchParams = useSearchParams();
   const tag = searchParams.get("tag");
