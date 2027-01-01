@@ -1,9 +1,11 @@
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, readFile, lstat, unlink } from "node:fs/promises";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { mediaReferences, photobookEntries } from "../lib/media-references";
-const root = path.resolve("../front/public");
-async function verify() {
+const generated =
+  /^\/media\/(images|videos|audio)\/[a-f0-9-]+\.[a-f0-9]{16}\.(poster\.)?(webp|gif|mp4|mp3)$/;
+
+export async function verifyMedia(root: string, cleanup = false) {
   const posts = [];
   const assets = new Set<string>();
   const posters = new Set<string>();
@@ -21,6 +23,10 @@ async function verify() {
     walk(post.content);
     posts.push({ ...post, tagName: post.tag?.name });
   }
+  const manifest = JSON.parse(
+    await readFile(path.join(root, "data/manifest.json"), "utf8"),
+  );
+  assert.equal(posts.length, manifest.posts, "Incomplete post export");
   const book = JSON.parse(
     await readFile(path.join(root, "data/photobook_images.json"), "utf8"),
   );
@@ -31,25 +37,40 @@ async function verify() {
       book.find((p: { postId: string }) => p.postId === entry.postId),
       entry,
     );
+  // Scan only the directories owned by the media exporter. Never follow links.
+  const disk: string[] = [];
+  for (const dir of [
+    "",
+    "media",
+    "media/images",
+    "media/videos",
+    "media/audio",
+  ]) {
+    const folder = path.join(root, dir);
+    const info = await lstat(folder).catch((error) => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    if (!info) continue;
+    assert.ok(info.isDirectory(), "Expected a real directory: " + folder);
+    if (!dir.startsWith("media/")) continue;
+    for (const entry of await readdir(folder, { withFileTypes: true })) {
+      const url = "/" + dir + "/" + entry.name;
+      if (entry.isFile() && generated.test(url)) disk.push(url);
+    }
+  }
   let bytes = 0;
-  for (const url of [...assets, ...posters]) {
-    assert.match(
-      url,
-      /^\/media\/(images|videos|audio)\/[a-f0-9-]+\.[a-f0-9]{16}\.(poster\.)?(webp|gif|mp4|mp3)$/,
-    );
-    const s = await stat(path.join(root, url));
-    assert.ok(s.size);
+  const referenced = new Set([...assets, ...posters]);
+  for (const url of referenced) {
+    assert.match(url, generated);
+    const s = await lstat(path.join(root, url));
+    assert.ok(s.isFile() && s.size > 0, "Invalid public media: " + url);
     bytes += s.size;
   }
-  const disk = (
-    await readdir(path.join(root, "media"), {
-      recursive: true,
-      withFileTypes: true,
-    })
-  ).filter((f) => f.isFile() && !f.name.startsWith("."));
-  const unreferenced = disk
-    .map((f) => "/" + path.relative(root, path.join(f.parentPath, f.name)))
-    .filter((f) => !assets.has(f) && !posters.has(f));
+  const unreferenced = disk.filter((url) => !referenced.has(url));
+  if (cleanup) {
+    for (const url of unreferenced) await unlink(path.join(root, url));
+    console.log("Removed unused public media:", unreferenced.length);
+  }
   console.log({
     posts: posts.length,
     assets: assets.size,
@@ -59,14 +80,15 @@ async function verify() {
       (n: number, p: { images: unknown[] }) => n + p.images.length,
       0,
     ),
-    unreferenced: unreferenced.length,
+    unreferenced: cleanup ? 0 : unreferenced.length,
   });
-  if (unreferenced.length)
+  if (!cleanup && unreferenced.length)
     throw Error(
       "Unexpected public files. Review generated media before deployment.",
     );
 }
-verify().catch((e) => {
-  console.error(e.message.slice(0, 400));
-  process.exitCode = 1;
-});
+if (process.argv[1]?.endsWith("media-verify.ts"))
+  verifyMedia(path.resolve("../front/public")).catch((e) => {
+    console.error(e.message.slice(0, 400));
+    process.exitCode = 1;
+  });

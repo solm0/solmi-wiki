@@ -1,9 +1,7 @@
 import {watch} from 'node:fs';
 import dotenv from 'dotenv';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { Pool } from 'pg';
-import { exportPublicData } from './export-public-data';
+import { exportFront } from './export-front';
 
 dotenv.config({ path: '.env.local', quiet: true });
 
@@ -13,7 +11,6 @@ if (process.env.DASHBOARD_DATABASE_MODE !== 'test') {
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is missing.');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-const run = promisify(execFile);
 let lastVersion = '';
 let exporting = false;
 
@@ -39,8 +36,7 @@ async function sync() {
   if (next === lastVersion) return;
   exporting = true;
   try {
-    await exportPublicData();
-    await run('npm', ['run', 'index:search'], { cwd: '../front' });
+    await exportFront('watch');
     lastVersion = next;
   } finally {
     exporting = false;
