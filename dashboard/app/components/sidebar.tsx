@@ -1,5 +1,6 @@
 "use client";
 
+import {useMissingMedia} from "./missing-media";
 import Link from "next/link";
 import { PanelLeft } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -10,6 +11,7 @@ const links = [
   ["tags", "Tags"],
   ["keywords", "Keywords"],
   ["places", "Places"],
+  ["media", "Media"],
 ] as const;
 
 export function Sidebar({
@@ -19,6 +21,8 @@ export function Sidebar({
   active: string;
   onNavigate?: (href: string) => void;
 }) {
+  const {report,error}=useMissingMedia();
+  const count=report.files.filter(f=>f.uses.length).length;
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
     const media = matchMedia("(max-width: 767px)");
@@ -54,7 +58,7 @@ export function Sidebar({
               }}
             >
               <span className={`hidden size-2 rounded-full bg-current ${collapsed ? "md:block" : ""}`} aria-hidden="true" />
-              <span className={collapsed ? "md:hidden" : ""}>{label}</span>
+              <span className={collapsed ? "md:hidden" : ""}>{label}</span>{key==="media"&&(count>0||error)&&<span title={error || "Missing files in use"} className="ml-auto rounded bg-[#fff0ef] px-1.5 text-xs font-semibold text-[#ad3329]">{error?"!":count}</span>}
             </Link>
           ))}
         </nav>

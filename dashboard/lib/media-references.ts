@@ -41,6 +41,7 @@ export function photobookEntries(
     content: unknown;
     thumbnail: string | null;
   }[],
+  excluded: ReadonlySet<string> = new Set(),
 ) {
   return posts
     .filter((post) => post.tagName === "방랑")
@@ -49,10 +50,24 @@ export function photobookEntries(
       const images = mediaReferences(post.content, post.thumbnail)
         .filter(
           (ref) =>
-            ref.kind === "image" && !seen.has(ref.key) && seen.add(ref.key),
+            ref.kind === "image" &&
+            !excluded.has(ref.key) &&
+            !seen.has(ref.key) &&
+            seen.add(ref.key),
         )
         .map(({ key, alt }) => ({ imageSrc: key, alt }));
       return { postId: post.id, title: post.title, images };
     })
     .filter((entry) => entry.images.length);
+}
+
+// Older editor tabs may still submit cached type and GIF flags.
+export function stripMediaFields(value: unknown): void {
+  if (!value || typeof value !== "object") return;
+  const node = value as Record<string, unknown>;
+  if (typeof node.mediaId === "string") {
+    delete node.type;
+    delete node.isGif;
+  }
+  Object.values(value).forEach(stripMediaFields);
 }

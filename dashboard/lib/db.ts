@@ -1,5 +1,5 @@
 import "server-only";
-import { mediaReferences } from "./media-references";
+import { stripMediaFields, mediaReferences } from "./media-references";
 import { randomUUID } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 import { convertLegacyDocument, type ConvertedDocument } from "./content-model";
@@ -557,6 +557,7 @@ async function writePost(item: Item, id?: string): Promise<WriteResult> {
         [...values, postId, JSON.stringify([])],
       );
     const content = item.content ?? emptyDocument();
+    stripMediaFields(content);
     const media = mediaReferences(content, item.thumbnail);
     if (media.length) {
       const available = await client.query<{id:string;kind:string}>(
@@ -565,7 +566,7 @@ async function writePost(item: Item, id?: string): Promise<WriteResult> {
       );
       const kinds = new Map(available.rows.map(row => [row.id, row.kind]));
       const errors: FieldError[] = blockErrorTargets(content, node =>
-        node.type === "carousel" && mediaReferences(node.attrs?.items).some(ref => kinds.get(ref.key) !== ref.kind)
+        node.type === "carousel" && mediaReferences(node.attrs?.items).some(ref => !kinds.has(ref.key))
       ).map(target => ({ field: "content", message: "Choose a replacement for unavailable carousel media.", target }));
       if (item.thumbnail && kinds.get(item.thumbnail) !== "image")
         errors.push({ field: "thumbnail", message: "Choose an available image." });

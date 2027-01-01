@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mediaPlan } from "../lib/media-plan";
-import { photobookEntries } from "../lib/media-references";
+import { Pool } from "pg";
+import { randomUUID } from "node:crypto";
+import { mediaLibrary, setPhotobookExclusion } from "../lib/media-library";
+import { stripMediaFields, photobookEntries } from "../lib/media-references";
 import { optimize } from "./media-export";
 import { exportFront } from "./export-front";
 import { verifyMedia } from "./media-verify";
@@ -122,12 +125,16 @@ test("Only a successful full export cleans generated public files", async () => 
     await writeFile(source, "original");
     await symlink(source, file(linked));
     for (const url of [...old, ...keep]) await writeFile(file(url), "file");
-    await writeFile(file("data/manifest.json"), JSON.stringify({ posts: 1 }));
+    await writeFile(
+      file("data/manifest.json"),
+      JSON.stringify({ posts: 1, photobookExclusions: [image, thumb] }),
+    );
     await writeFile(file("data/photobook_images.json"), "[]");
     await writeFile(
       file("data/posts/post.json"),
       JSON.stringify({
         id: "post",
+        tag: { name: "방랑" },
         thumbnail: thumb,
         content: [
           { imageSrc: image },
@@ -167,3 +174,100 @@ test("Only a successful full export cleans generated public files", async () => 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("Editor strips stale client flags without disturbing carousel nodes", () => {
+  const doc = {
+    type: "carousel",
+    attrs: {
+      items: [
+        {
+          id: "i",
+          mediaId: "m",
+          alt: "title",
+          fit: "hor",
+          type: "video",
+          isGif: false,
+        },
+      ],
+    },
+  };
+  stripMediaFields(doc);
+  assert.deepEqual(doc, {
+    type: "carousel",
+    attrs: { items: [{ id: "i", mediaId: "m", alt: "title", fit: "hor" }] },
+  });
+});
+
+test(
+  "Photobook changes are global per image and reversible without modifying posts",
+  { skip: process.env.TEST_MEDIA_DB !== "1" },
+  async () => {
+    assert.equal(process.env.DASHBOARD_DATABASE_MODE, "test");
+    const pool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      max: 1,
+      options: "-c search_path=pg_temp",
+    });
+    const [shared, thumb, video, draft] = Array.from({ length: 4 }, () =>
+      randomUUID(),
+    );
+    try {
+      await pool.query(`CREATE TEMP TABLE "Media"(id uuid PRIMARY KEY,kind text,"relativePath" text,status text DEFAULT 'available',"excludeFromPhotobook" boolean DEFAULT false,"updatedAt" timestamp);
+ CREATE TEMP TABLE "Post"(id text PRIMARY KEY,title text,tags text,status text,"publishedAt" timestamp,thumbnail text,content jsonb);
+ CREATE TEMP TABLE "Tag"(id text,name text);
+ CREATE TEMP TABLE "DashboardPostContent"("postId" text,content jsonb);
+ INSERT INTO "Tag" VALUES ('t','방랑')`);
+      await pool.query(
+        `INSERT INTO "Media"(id,kind,"relativePath") VALUES ($1,'image','a.jpg'),($2,'image','b.png'),($3,'video','c.mp4'),($4,'image','d.png')`,
+        [shared, thumb, video, draft],
+      );
+      const body = JSON.stringify([{ mediaId: shared }, { mediaId: video }]);
+      await pool.query(
+        `INSERT INTO "Post"(id,title,tags,status,thumbnail,content) VALUES ('a','A','t','published',$1,$2),('b','B','t','published',$3,$2),('c','C','t','draft',$4,NULL)`,
+        [thumb, body, shared, draft],
+      );
+      const before = await mediaLibrary(pool);
+      assert.deepEqual(
+        before.groups.map((g) => g.ids),
+        [[shared, thumb], [shared]],
+      );
+      assert.equal(
+        await setPhotobookExclusion(pool, [shared, video], true),
+        false,
+      );
+      assert.equal(await setPhotobookExclusion(pool, [draft], true), false);
+      assert.equal(
+        await setPhotobookExclusion(pool, [shared, thumb], true),
+        true,
+      );
+      const after = await mediaLibrary(pool);
+      assert.deepEqual(before.groups, after.groups);
+      const excluded = new Set(
+        after.assets.filter((a) => a.excludeFromPhotobook).map((a) => a.id),
+      );
+      const posts = [
+        {
+          ...post,
+          content: [{ imageSrc: shared }, { imageSrc: video, type: "video" }],
+          thumbnail: thumb,
+        },
+        { ...post, id: "other", content: [], thumbnail: shared },
+      ];
+      assert.deepEqual(photobookEntries(posts, excluded), []);
+      assert.equal(
+        await setPhotobookExclusion(pool, [shared, thumb], false),
+        true,
+      );
+      assert.deepEqual(await mediaLibrary(pool), before);
+      const saved = await pool.query(
+        "SELECT content,thumbnail FROM \"Post\" WHERE id='a'",
+      );
+      assert.deepEqual(saved.rows[0], {
+        content: JSON.parse(body),
+        thumbnail: thumb,
+      });
+    } finally {
+      await pool.end();
+    }
+  },
+);

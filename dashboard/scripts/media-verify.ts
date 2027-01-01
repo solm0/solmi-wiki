@@ -30,7 +30,7 @@ export async function verifyMedia(root: string, cleanup = false) {
   const book = JSON.parse(
     await readFile(path.join(root, "data/photobook_images.json"), "utf8"),
   );
-  const expected = photobookEntries(posts);
+  const expected = photobookEntries(posts, new Set<string>(manifest.photobookExclusions ?? []));
   assert.equal(book.length, expected.length);
   for (const entry of expected)
     assert.deepEqual(

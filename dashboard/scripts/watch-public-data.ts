@@ -19,6 +19,7 @@ async function version() {
     SELECT md5(COALESCE(string_agg(value, '' ORDER BY value), '')) AS version
     FROM (
       SELECT 'post:' || row_to_json(t)::text AS value FROM "Post" t
+      UNION ALL SELECT 'photobook:' || id::text FROM "Media" WHERE "excludeFromPhotobook"
       UNION ALL SELECT 'content:' || row_to_json(t)::text FROM "DashboardPostContent" t
       UNION ALL SELECT 'tag:' || row_to_json(t)::text FROM "Tag" t
       UNION ALL SELECT 'keyword:' || row_to_json(t)::text FROM "Keyword" t

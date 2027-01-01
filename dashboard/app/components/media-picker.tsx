@@ -1,5 +1,6 @@
 "use client";
 import { useState, useRef } from "react";
+import { LocateFile, useMissingMedia } from "./missing-media";
 import { useParams } from "next/navigation";
 import { button, primaryButton, fieldError, input } from "./ui";
 
@@ -19,18 +20,25 @@ export function MediaPicker({
   multiple,
   onSelect,
   onError,
+  imagesOnly = !multiple,
+  forPost,
   previewClassName = "w-full",
 }: {
   value: string;
   error?: string;
   disabled?: boolean;
   multiple?: boolean;
+  imagesOnly?: boolean;
+  forPost?: string;
   onSelect: (assets: Asset[]) => void;
   onError: (message?: string) => void;
   previewClassName?: string;
 }) {
   const file = useRef<HTMLInputElement>(null);
-  const postId = String(useParams()?.id ?? "");
+  const params = useParams();
+  const postId = forPost ?? String(params?.id ?? "");
+  const { report, scan } = useMissingMedia();
+  const missing = report.files.find((f) => f.id === value);
   const [library, setLibrary] = useState<Asset[]>();
   const [selection, setSelection] = useState<Asset[]>([]);
   const [query, setQuery] = useState("");
@@ -50,7 +58,7 @@ export function MediaPicker({
       const assets: Asset[] = await res.json();
       setLibrary(
         assets
-          .filter((a) => multiple || a.kind === "image")
+          .filter((a) => !imagesOnly || a.kind === "image")
           .sort(
             (a, b) => Number(!!b.posts?.[postId]) - Number(!!a.posts?.[postId]),
           ),
@@ -96,15 +104,22 @@ export function MediaPicker({
   );
   return (
     <div className="grid gap-2">
+      {missing && (
+        <div className="grid gap-1 rounded bg-[#fff6e5] p-3 text-sm text-[#805e22]">
+          <strong>Missing media</strong>
+          <span className="break-all">{missing.path}</span>
+        </div>
+      )}
       {!disabled && (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {missing && <LocateFile file={missing} onDone={() => onError()} />}
           <button
             className={button}
             disabled={busy}
             type="button"
             onClick={() => (library ? setLibrary(undefined) : find())}
           >
-            {library ? "Close" : "Find"}
+            {library ? "Close" : missing ? "Replace" : "Find"}
           </button>
           <button
             className={button}
@@ -123,7 +138,7 @@ export function MediaPicker({
             ref={file}
             type="file"
             hidden
-            accept={multiple ? "image/*,video/*,audio/*" : "image/*"}
+            accept={!imagesOnly ? "image/*,video/*,audio/*" : "image/*"}
             multiple={multiple}
             onChange={(e) => {
               upload(Array.from(e.target.files ?? []));
@@ -152,12 +167,10 @@ export function MediaPicker({
             {filtered.slice(0, limit).map((asset) => {
               const index = selection.findIndex((i) => i.id === asset.id);
               return (
-                <button
-                  type="button"
-                  className="relative rounded border border-[#dfe2e5] p-1 hover:bg-[#e9f8f1] aria-pressed:border-[#00b975]"
+                <MediaTile
                   key={asset.id}
-                  title={asset.path}
-                  aria-pressed={index >= 0}
+                  asset={asset}
+                  index={index}
                   onClick={() =>
                     multiple
                       ? setSelection(
@@ -167,22 +180,7 @@ export function MediaPicker({
                         )
                       : choose([asset])
                   }
-                >
-                  <img
-                    loading="lazy"
-                    className="aspect-square w-full object-cover"
-                    src={mediaPreview(asset.id)}
-                    alt=""
-                  />
-                  <small className="block truncate">
-                    {asset.path.split("/").pop()}
-                  </small>
-                  {index >= 0 && (
-                    <span className="absolute top-1 right-1 rounded bg-[#008754] px-1 text-white">
-                      {index + 1}
-                    </span>
-                  )}
-                </button>
+                />
               );
             })}
             {filtered.length > limit && (
@@ -208,7 +206,7 @@ export function MediaPicker({
           )}
         </>
       )}
-      {value && !library && (
+      {value && !missing && !library && (
         <img
           key={value}
           className={
@@ -216,10 +214,64 @@ export function MediaPicker({
           }
           alt="Selected media"
           src={mediaPreview(value)}
-          onError={() => onError("Media preview unavailable.")}
+          onLoad={() => {
+            if (
+              error === "Media preview unavailable." ||
+              error === "Locate or replace this file before saving."
+            )
+              onError();
+          }}
+          onError={() => {
+            onError("Media preview unavailable.");
+            void scan();
+          }}
         />
       )}
       {error && <small className={fieldError}>{error}</small>}
     </div>
+  );
+}
+
+export function MediaTile({
+  asset,
+  index = -1,
+  onClick,
+  excluded,
+  disabled,
+}: {
+  asset: Asset;
+  index?: number;
+  onClick: React.MouseEventHandler<HTMLButtonElement>;
+  excluded?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className="relative rounded border border-[#dfe2e5] p-1 hover:bg-[#e9f8f1] aria-pressed:border-[#00b975]"
+      disabled={disabled}
+      title={asset.path}
+      aria-pressed={index >= 0}
+      aria-label={asset.path}
+      onClick={onClick}
+    >
+      <img
+        loading="lazy"
+        className="aspect-square w-full object-cover"
+        src={mediaPreview(asset.id)}
+        alt=""
+      />
+      <small className="block truncate">{asset.path.split("/").pop()}</small>
+      {excluded && (
+        <span className="absolute top-1 left-1 rounded bg-black/80 px-1.5 py-1 text-xs text-white">
+          Excluded
+        </span>
+      )}
+      {index >= 0 && (
+        <span className="absolute top-1 right-1 rounded bg-[#008754] px-1 text-white">
+          {index + 1}
+        </span>
+      )}
+    </button>
   );
 }

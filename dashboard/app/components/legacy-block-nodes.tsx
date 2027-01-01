@@ -17,6 +17,7 @@ import { SortableContext, arrayMove, horizontalListSortingStrategy, sortableKeyb
 import { CSS } from "@dnd-kit/utilities";
 import { SingleCombobox, type ComboboxOption } from "./single-combobox";
 import { IconButton } from "./icon-button";
+import { useMissingMedia } from "./missing-media";
 import { MediaPicker, mediaPreview, type Asset } from "./media-picker";
 import { editorSchemas } from "@/lib/editor-schema";
 import { validateEditorField, type FieldError } from "@/lib/editor-validation";
@@ -27,9 +28,7 @@ type MediaItem = {
   id: string;
   alt: string;
   mediaId: string;
-  type: "image" | "video" | "audio";
   fit: "ver" | "hor";
-  isGif: boolean;
 };
 type CarouselTransfer = { sourceBlockId: string; item: MediaItem; targetBlockId?: string };
 const carouselMediaMime = "application/x-solmi-carousel-media";
@@ -171,11 +170,12 @@ function NoticeView(props: ViewProps) {
 }
 
 function assetProps(asset: Asset) {
-  return {mediaId:asset.id, type:asset.kind, isGif:asset.path.toLowerCase().endsWith(".gif")};
+  return { mediaId: asset.id };
 }
-const emptyMedia = (): MediaItem => ({ id: crypto.randomUUID(), alt: "", mediaId: "", type: "image", fit: "ver", isGif: false });
+const emptyMedia = (): MediaItem => ({ id: crypto.randomUUID(), alt: "", mediaId: "", fit: "ver" });
 
 function CarouselMediaModal({ item, onClose, onSave }: { item?: MediaItem; onClose: () => void; onSave: (item: MediaItem, additionalAssets: Asset[]) => void }) {
+  const {report}=useMissingMedia();
   const [draft, setDraft] = useState<MediaItem>(item ?? emptyMedia());
   const [additionalAssets, setAdditionalAssets] = useState<Asset[]>([]);
   const [mediaError, setMediaError] = useState<string>();
@@ -187,17 +187,19 @@ function CarouselMediaModal({ item, onClose, onSave }: { item?: MediaItem; onClo
       {additionalAssets.length > 0 && <p className="m-0 text-sm text-[#71808a]">{additionalAssets.length} additional media item{additionalAssets.length === 1 ? "" : "s"} will be added.</p>}
       <label className={field}><span>Alternative text</span><input className={input} value={draft.alt} onChange={(event) => update({ alt: event.target.value })} /></label>
       <div className={field}><span>Fit</span><SingleCombobox selectOnly options={[{ id: "ver", label: "Vertical" }, { id: "hor", label: "Horizontal" }]} selectedId={draft.fit} placeholder="Select fit" onChange={(fit) => fit && update({ fit: fit as MediaItem["fit"] })} /></div>
-      <div className="flex justify-between gap-2"><span>{item && <button type="button" className={dangerButton} onClick={() => onSave({ ...draft, id: "" }, [])}>Delete media</button>}</span><div className="flex gap-2"><button type="button" className={button} onClick={onClose}>Cancel</button><button type="button" className={primaryButton} onClick={() => { if (!draft.mediaId.trim()) { setMediaError("Choose a media item."); return; } if (!mediaError) onSave(draft, additionalAssets); }}>Save</button></div></div>
+      <div className="flex justify-between gap-2"><span>{item && <button type="button" className={dangerButton} onClick={() => onSave({ ...draft, id: "" }, [])}>Remove</button>}</span><div className="flex gap-2"><button type="button" className={button} onClick={onClose}>Cancel</button><button type="button" className={primaryButton} onClick={() => { if (report.files.some(f=>f.id===draft.mediaId)) { setMediaError("Locate or replace this file before saving."); return; } if (!draft.mediaId.trim()) { setMediaError("Choose a media item."); return; } if (!mediaError) onSave(draft, additionalAssets); }}>Save</button></div></div>
     </div>
   </ContentModal>;
 }
 
 function CarouselThumb({ item, active, dragging, onSelect, onEdit }: { item: MediaItem; active: boolean; dragging: boolean; onSelect: () => void; onEdit: () => void }) {
+  const missing = useMissingMedia().report.files.some(f=>f.id===item.mediaId);
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: item.id });
-  return <div ref={setNodeRef} className={`group relative aspect-[4/3] h-16 shrink-0 overflow-hidden rounded-[.35rem] bg-[#eef0f2] ${dragging ? "opacity-0" : ""}`} style={{ transform: CSS.Transform.toString(transform), transition }} onMouseDown={(event) => event.stopPropagation()} {...attributes} {...listeners}><button type="button" className="size-full" aria-label={`Preview ${item.alt || "media"}`} onClick={onSelect}><img className={`size-full object-cover transition-opacity ${active ? "opacity-100" : "opacity-70 group-hover:opacity-40"}`} src={mediaPreview(item.mediaId)} alt="" /></button><IconButton className="pointer-events-none invisible absolute right-1 top-1 z-1 size-6 bg-white/90 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100" aria-label={`Edit ${item.alt || "media"}`} onMouseDown={(event) => event.stopPropagation()} onClick={onEdit}><Pencil size={14} /></IconButton></div>;
+  return <div ref={setNodeRef} className={`group relative aspect-[4/3] h-16 shrink-0 overflow-hidden rounded-[.35rem] bg-[#eef0f2] ${dragging ? "opacity-0" : ""}`} style={{ transform: CSS.Transform.toString(transform), transition }} onMouseDown={(event) => event.stopPropagation()} {...attributes} {...listeners}><button type="button" className="size-full" aria-label={`Preview ${item.alt || "media"}`} onClick={missing?onEdit:onSelect}>{missing?<span className="text-xs text-[#805e22]">Missing media</span>:<img className={`size-full object-cover transition-opacity ${active ? "opacity-100" : "opacity-70 group-hover:opacity-40"}`} src={mediaPreview(item.mediaId)} alt="" />}</button><IconButton className="pointer-events-none invisible absolute right-1 top-1 z-1 size-6 bg-white/90 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100" aria-label={`Edit ${item.alt || "media"}`} onMouseDown={(event) => event.stopPropagation()} onClick={onEdit}><Pencil size={14} /></IconButton></div>;
 }
 
 function CarouselView(props: ViewProps) {
+  const {report,scan}=useMissingMedia();
   const items = (Array.isArray(props.node.attrs.items) ? props.node.attrs.items : []) as MediaItem[];
   const [activeId, setActiveId] = useState<string | undefined>(items[0]?.id);
   const [editingId, setEditingId] = useState<string | "new" | null>(null);
@@ -206,10 +208,11 @@ function CarouselView(props: ViewProps) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   const activeIndex = Math.max(0, items.findIndex((item) => item.id === activeId));
   const active = items[activeIndex];
+  const missing = report.files.find(f=>f.id===active?.mediaId);
   const blockId = String(props.node.attrs.blockId ?? "");
   const update = (next: MediaItem[]) => { props.updateAttributes({ items: next }); if (!next.some((item) => item.id === activeId)) setActiveId(next[0]?.id); };
   const save = (next: MediaItem, additionalAssets: Asset[]) => {
-    if (!next.id) { update(items.filter((item) => item.id !== activeId)); setEditingId(null); return; }
+    if (!next.id) { update(items.filter((item) => item.id !== editingId)); setEditingId(null); return; }
     const exists = items.some((item) => item.id === next.id);
     const additions = additionalAssets.map(asset => ({...emptyMedia(), ...assetProps(asset), fit: next.fit}));
     const result = exists ? items.map((item) => item.id === next.id ? next : item) : [...items, next];
@@ -255,7 +258,7 @@ function CarouselView(props: ViewProps) {
   }, [blockId, items]);
   return <><ComponentFrame bare {...props}><div data-carousel-id={blockId} className="min-w-0">
     <div className="relative grid aspect-video w-full min-w-0 min-h-0 place-items-center overflow-hidden rounded-[.45rem] bg-[#f1f2f3]">
-      {active?.mediaId ? <img className="absolute inset-0 block size-full max-h-full max-w-full object-contain" src={mediaPreview(active.mediaId)} alt={active.alt} /> : <span className="text-sm text-[#71808a]">Add media to start this carousel.</span>}
+      {missing ? <button type="button" className={button+" max-w-[75%] flex-col gap-1"} onClick={()=>setEditingId(active.id)}><strong>Missing media</strong><small className="break-all">{missing.path}</small><span>Resolve</span></button> : active?.mediaId ? <img onError={()=>void scan()} className="absolute inset-0 block size-full max-h-full max-w-full object-contain" src={mediaPreview(active.mediaId)} alt={active.alt} /> : <span className="text-sm text-[#71808a]">Add media to start this carousel.</span>}
       {activeIndex > 0 && <IconButton className="absolute left-3 top-1/2 -translate-y-1/2 bg-white/90 shadow" aria-label="Previous media" onMouseDown={(event) => event.stopPropagation()} onClick={() => setActiveId(items[activeIndex - 1].id)}><ChevronLeft size={18} /></IconButton>}
       {activeIndex < items.length - 1 && <IconButton className="absolute right-3 top-1/2 -translate-y-1/2 bg-white/90 shadow" aria-label="Next media" onMouseDown={(event) => event.stopPropagation()} onClick={() => setActiveId(items[activeIndex + 1].id)}><ChevronRight size={18} /></IconButton>}
     </div>

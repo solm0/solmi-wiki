@@ -169,9 +169,10 @@ export async function exportMedia(
     ),
   );
   const installed = await pool.query(`SELECT to_regclass('"Media"') AS name`);
-  if (!installed.rows[0].name) return;
+  const excluded = new Set<string>();
+  if (!installed.rows[0].name) return excluded;
   await syncMedia(pool);
-  const { rows } = await pool.query<Asset & { legacyPublicId: string | null }>(
+  const { rows } = await pool.query<Asset & { legacyPublicId: string | null; excludeFromPhotobook: boolean }>(
     `SELECT * FROM "Media" WHERE id::text=ANY($1) OR "legacyPublicId"=ANY($1)`,
     [[...keys]],
   );
@@ -184,6 +185,7 @@ export async function exportMedia(
       publicRoot,
       ".media/cache",
     );
+    if (row.excludeFromPhotobook) excluded.add(output.src);
     urls.set(row.id, output);
     if (row.legacyPublicId) urls.set(row.legacyPublicId, output);
   }
@@ -196,7 +198,7 @@ export async function exportMedia(
     if (output) {
       item.imageSrc = output.src;
       item.type = output.kind;
-      item.isGif = output.src.endsWith(".gif");
+      delete item.isGif;
       if (output.poster) item.poster = output.poster;
       delete item.mediaId;
     }
@@ -211,4 +213,5 @@ export async function exportMedia(
       post.thumbnail = thumb?.src ?? post.thumbnail;
     }
   }
+  return excluded;
 }

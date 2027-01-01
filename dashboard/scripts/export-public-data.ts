@@ -89,7 +89,7 @@ export async function exportPublicData() {
       }]);
     }
 
-    await exportMedia(pool, postsResult.rows, path.dirname(outputRoot));
+    const excluded = await exportMedia(pool, postsResult.rows, path.dirname(outputRoot));
     await rm(postsOutputRoot, { recursive: true, force: true });
     await Promise.all([
       'all_posts.json',
@@ -119,9 +119,9 @@ export async function exportPublicData() {
       };
       await writeFile(path.join(postsOutputRoot, `${post.id}.json`), JSON.stringify(document));
     }));
-    await writeFile(path.join(outputRoot, 'photobook_images.json'), JSON.stringify(photobookEntries(postsResult.rows)));
+    await writeFile(path.join(outputRoot, 'photobook_images.json'), JSON.stringify(photobookEntries(postsResult.rows, excluded)));
     await writeFile(path.join(outputRoot, 'posts-index.json'), JSON.stringify(index));
-    await writeFile(path.join(outputRoot, 'manifest.json'), JSON.stringify({ generatedAt: new Date().toISOString(), posts: index.length }));
+    await writeFile(path.join(outputRoot, 'manifest.json'), JSON.stringify({ generatedAt: new Date().toISOString(), posts: index.length, photobookExclusions: [...excluded].sort() }));
 
     const graphOutputRoot = path.resolve(process.cwd(), '../front/public/data');
     await mkdir(graphOutputRoot, { recursive: true });

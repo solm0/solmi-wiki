@@ -4,11 +4,16 @@ import type { Pool } from "pg";
 import { digest } from "./media-hash";
 import { mediaReferences } from "../lib/media-references";
 
-export async function syncMedia(pool: Pool) {
+export async function scanFiles(pool: Pool) {
   const { rows } = await pool.query(
     `SELECT * FROM "Media" WHERE status <> 'archived'`,
   );
-  if (!rows.length) return;
+  if (!rows.length)
+    return {
+      missing: [] as string[],
+      moved: [] as string[],
+      unregistered: [] as string[],
+    };
   const root = await realpath(process.env.MEDIA_ROOT!);
   const disk = new Map<string, string>();
   async function walk(dir: string) {
@@ -51,8 +56,8 @@ export async function syncMedia(pool: Pool) {
         unresolved.push(row.relativePath);
         if (row.status !== "missing")
           await pool.query(
-            `UPDATE "Media" SET status='missing',"updatedAt"=now() WHERE id=$1`,
-            [row.id],
+            `UPDATE "Media" SET status='missing',"updatedAt"=now() WHERE id=$1 AND "relativePath"=$2`,
+            [row.id, row.relativePath],
           );
         continue;
       }
@@ -69,10 +74,29 @@ export async function syncMedia(pool: Pool) {
     )
       continue;
     await pool.query(
-      `UPDATE "Media" SET "relativePath"=$2,size=$3,"mtimeMs"=$4,checksum=$5,status='available',"updatedAt"=now() WHERE id=$1`,
-      [row.id, file.normalize(), s.size, s.mtimeMs, await digest(abs)],
+      `UPDATE "Media" SET "relativePath"=$2,size=$3,"mtimeMs"=$4,checksum=$5,status='available',"updatedAt"=now() WHERE id=$1 AND "relativePath"=$6`,
+      [
+        row.id,
+        file.normalize(),
+        s.size,
+        s.mtimeMs,
+        await digest(abs),
+        row.relativePath,
+      ],
     );
   }
+  return {
+    missing: unresolved,
+    moved: [...moved],
+    unregistered: extra.filter((f) => !moved.has(f)),
+  };
+}
+
+export async function syncMedia(pool: Pool) {
+  const scan = await scanFiles(pool);
+  const { rows } = await pool.query(
+    `SELECT id, "relativePath", "legacyPublicId" FROM "Media" WHERE status <> 'archived'`,
+  );
   const posts = await pool.query(
     `SELECT COALESCE(d.content,p.content) AS content,p.thumbnail FROM "Post" p LEFT JOIN "DashboardPostContent" d ON d."postId"=p.id`,
   );
@@ -84,12 +108,7 @@ export async function syncMedia(pool: Pool) {
   const unreferenced = rows
     .filter((r) => !used.has(r.id) && !used.has(r.legacyPublicId))
     .map((r) => r.relativePath);
-  const report = {
-    missing: unresolved,
-    moved: [...moved],
-    unregistered: extra.filter((f) => !moved.has(f)),
-    unreferenced,
-  };
+  const report = { ...scan, unreferenced };
   await mkdir(".media", { recursive: true });
   await writeFile(".media/sync.json", JSON.stringify(report, null, 2));
   console.log(

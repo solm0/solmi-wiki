@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { ContentEditor } from "./content-editor";
 import { RelationshipSelector } from "./relationship-selector";
+import { useMissingMedia } from "./missing-media";
 import { MediaPicker } from "./media-picker";
 import { Sidebar } from "./sidebar";
 import { PostChildrenSortable } from "./post-children-sortable";
@@ -61,6 +62,7 @@ export function ItemEditor({
   const [resetToken, setResetToken] = useState(0);
   const dirty = JSON.stringify(draft) !== snapshot;
   const collection = draft.collection;
+  const { scan: scanMedia } = useMissingMedia();
   const collectionReadOnly = isCollectionReadOnly(collection);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
@@ -128,6 +130,7 @@ export function ItemEditor({
         );
         return;
       }
+      if (collection === "posts") void scanMedia();
       setDraft(result.item);
       setSnapshot(JSON.stringify(result.item));
       if (create) router.replace(`/${collection}/${result.item.id}`);

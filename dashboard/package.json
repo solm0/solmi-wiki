@@ -14,7 +14,7 @@
     "publish": "npm run export:front && cd ../front && npx vercel@latest build --prod && npx vercel@latest deploy --prebuilt --prod --archive=tgz",
     "media:audit": "node --import tsx scripts/media-audit.ts",
     "media:sample": "node --import tsx scripts/media-sample.ts",
-    "test:media": "node --import tsx --test scripts/media.test.ts",
+    "test:media": "node --import tsx --test scripts/media.test.ts scripts/missing-media.test.ts",
     "media:scan": "node --import tsx scripts/media-audit.ts",
     "media:verify": "node --import tsx scripts/media-verify.ts"
   },

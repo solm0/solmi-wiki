@@ -284,7 +284,6 @@ export type CarouselItem = {
   imageSrc: string,
   type: string,
   fit: string,
-  isGif: boolean,
 }
 
 export type IframeNode = {

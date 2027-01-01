@@ -6,17 +6,9 @@ import sharp from "sharp";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { getPool } from "@/lib/db";
-import { mediaReferences } from "@/lib/media-references";
+import { mediaLibrary, setPhotobookExclusion } from "@/lib/media-library";
 
-function local(req: NextRequest) {
-  const host = req.headers.get("host") ?? "";
-  return (
-    /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) &&
-    (!req.headers.get("origin") ||
-      req.headers.get("origin") === "http://" + host) &&
-    ["none", "same-origin", null].includes(req.headers.get("sec-fetch-site"))
-  );
-}
+import { local } from "@/lib/media-local";
 function fail(message: string, status = 400) {
   return NextResponse.json({ message }, { status });
 }
@@ -26,25 +18,8 @@ export async function GET(req: NextRequest) {
   const id = params.get("id");
   const pool = getPool();
   if (!id) {
-    const { rows } = await pool.query(
-      `SELECT id,kind,"relativePath" AS path FROM "Media" WHERE status='available' ORDER BY "relativePath"`,
-    );
-    const posts = await pool.query(
-      `SELECT p.id,p.title,p.thumbnail,COALESCE(d.content,p.content) AS content FROM "Post" p LEFT JOIN "DashboardPostContent" d ON d."postId"=p.id`,
-    );
-    const uses = new Map<string, Map<string, string>>();
-    for (const post of posts.rows)
-      for (const ref of mediaReferences(post.content, post.thumbnail)) {
-        const titles = uses.get(ref.key) ?? new Map();
-        titles.set(post.id, post.title);
-        uses.set(ref.key, titles);
-      }
-    return NextResponse.json(
-      rows.map((row) => ({
-        ...row,
-        posts: Object.fromEntries(uses.get(row.id) ?? []),
-      })),
-    );
+    const library = await mediaLibrary(pool);
+    return NextResponse.json(params.has("library") ? library : library.assets);
   }
   const {
     rows: [row],
@@ -58,7 +33,7 @@ export async function GET(req: NextRequest) {
     const file = await realpath(path.resolve(root, row.relativePath));
     if (!file.startsWith(root + path.sep)) return fail("Invalid media path.");
     const headers = {
-      "Cache-Control": "private, max-age=60",
+      "Cache-Control": "private, no-cache",
       "Content-Type": "image/webp",
     };
     if (row.kind === "audio")
@@ -251,5 +226,30 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ id, kind, path: relativePath });
   } catch {
     return fail("Import failed. Check the file and media directory.");
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  if (!local(req) || !req.headers.get("origin"))
+    return fail("Local access required.", 403);
+  try {
+    const body = await req.json().catch(() => null);
+    if (
+      !Array.isArray(body?.ids) ||
+      !body.ids.length ||
+      typeof body.excludeFromPhotobook !== "boolean"
+    )
+      return fail("Select images and a photobook action.");
+    const ids = [...new Set<string>(body.ids)];
+    if (
+      !(await setPhotobookExclusion(getPool(), ids, body.excludeFromPhotobook))
+    )
+      return fail(
+        "The selection changed. Refresh the library and try again.",
+        409,
+      );
+    return NextResponse.json({ updated: ids.length });
+  } catch {
+    return fail("Could not update the photobook. Try again.", 500);
   }
 }

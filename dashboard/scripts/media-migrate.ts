@@ -53,15 +53,13 @@ async function migrate() {
     if (Array.isArray(value))
       return value.flatMap((item) => {
         if (!item?.imageSrc) return [convert(item)];
-        const { imageSrc, ...rest } = item;
+        const { imageSrc, type, isGif, ...rest } = item;
         return resolve(imageSrc).map((file, index) => ({
           ...rest,
           ...(file.part
             ? { id: randomUUID(), alt: index ? "" : rest.alt }
             : {}),
           mediaId: file.id,
-          type: file.kind,
-          isGif: file.relativePath.endsWith(".gif"),
         }));
       });
     return Object.fromEntries(

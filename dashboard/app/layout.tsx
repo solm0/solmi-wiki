@@ -1,3 +1,4 @@
+import { MissingProvider } from "./components/missing-media";
 import type { Metadata } from 'next';
 import './styles.css';
 
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="ko">
-      <body spellCheck={false}>{children}</body>
+      <body spellCheck={false}><MissingProvider>{children}</MissingProvider></body>
     </html>
   );
 }
