@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test:learning-agent": "node --import tsx --test scripts/learning-agent-pipeline.test.ts scripts/learning-agent-provider.test.ts",
     "audit:legacy": "tsx scripts/audit-legacy-content.ts",
-    "export:front": "tsx scripts/export-public-data.ts && npm --prefix ../front run get-photobook-images && npm --prefix ../front run index:search",
+    "export:front": "tsx scripts/export-public-data.ts && npm --prefix ../front run index:search",
     "watch:public": "tsx scripts/watch-public-data.ts",
     "publish": "npm run export:front && cd ../front && npx vercel@latest build --prod && npx vercel@latest deploy --prebuilt --prod --archive=tgz"
   },

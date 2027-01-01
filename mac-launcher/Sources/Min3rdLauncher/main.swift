@@ -197,11 +197,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var trackingTimer: Timer?
 
   private let tasks = [
-    TaskDefinition(id: "export", title: "Generate Front Data", group: "Data", command: "cd dashboard && npm run export:front", scripts: [("dashboard", "export:front"), ("front", "get-photobook-images"), ("front", "index:search")], persistent: false, url: nil),
+    TaskDefinition(id: "export", title: "Generate Front Data", group: "Data", command: "cd dashboard && npm run export:front", scripts: [("dashboard", "export:front"), ("front", "index:search")], persistent: false, url: nil),
     TaskDefinition(id: "back", title: "Back (Legacy)", group: "Servers", command: "cd back && npm run dev", scripts: [("back", "dev")], persistent: true, url: "http://localhost:3000"),
     TaskDefinition(id: "dashboard", title: "Dashboard", group: "Servers", command: "cd dashboard && npm run dev", scripts: [("dashboard", "dev")], persistent: true, url: "http://localhost:3002"),
     TaskDefinition(id: "front", title: "Front", group: "Servers", command: "cd front && npm run dev", scripts: [("front", "dev"), ("dashboard", "watch:public")], persistent: true, url: "http://localhost:3001"),
-    TaskDefinition(id: "deploy", title: "Redeploy Front", group: "Deployment", command: "cd dashboard && npm run publish", scripts: [("dashboard", "publish"), ("dashboard", "export:front"), ("front", "get-photobook-images"), ("front", "index:search")], persistent: false, url: nil)
+    TaskDefinition(id: "deploy", title: "Redeploy Front", group: "Deployment", command: "cd dashboard && npm run publish", scripts: [("dashboard", "publish"), ("dashboard", "export:front"), ("front", "index:search")], persistent: false, url: nil)
   ]
 
   func applicationDidFinishLaunching(_ notification: Notification) {

@@ -337,17 +337,3 @@ export type ComponentPreviewNode = {
   }[],
   component: 'componentPreview',
 }
-
-export type PhotobookImage = {
-  publicId: string;
-  format: string;
-  width: number;
-  height: number;
-  createdAt: string;
-}
-
-export type PhotobookEntry = {
-  postId: string;
-  folder: string;
-  images: PhotobookImage[];
-}

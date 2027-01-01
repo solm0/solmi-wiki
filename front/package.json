@@ -4,7 +4,6 @@
   "private": true,
   "scripts": {
     "clean": "rm -rf .next out",
-    "get-photobook-images": "tsx app/lib/build/getPhotobookImages.ts",
     "dev": "next dev -p 3001",
     "prebuild": "node -e \"require('fs').accessSync('public/data/posts-index.json');require('fs').accessSync('public/pagefind/pagefind.js')\"",
     "index:search": "tsx scripts/build-pagefind.ts",
@@ -15,7 +14,6 @@
   "dependencies": {
     "@tosspayments/tosspayments-sdk": "^2.7.1",
     "clsx": "^2.1.1",
-    "dotenv": "^17.2.0",
     "fs-extra": "^11.3.0",
     "jszip": "^3.10.1",
     "katex": "^0.19.2",
