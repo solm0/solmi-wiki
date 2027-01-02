@@ -1,4 +1,9 @@
 "use client";
+import {
+  LocationDialog,
+  locationLabel,
+  type LocationChange,
+} from "./location-dialog";
 import Link from "next/link";
 import { useEffect, useMemo, useState, useRef } from "react";
 import type { Library, LibraryAsset } from "@/lib/media-library";
@@ -16,6 +21,10 @@ const visibility = [
   { id: "all", label: "All images" },
   { id: "included", label: "Included" },
   { id: "excluded", label: "Excluded" },
+  { id: "missing", label: "Missing location" },
+  { id: "country", label: "Missing country" },
+  { id: "city", label: "Missing city" },
+  { id: "complete", label: "Has location" },
 ];
 const kinds = [
   { id: "all", label: "All media" },
@@ -32,9 +41,11 @@ export function MediaBrowser({ photobook }: { photobook: boolean }) {
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState(photobook ? "included" : "all");
   const [post, setPost] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
+  const [editing, setEditing] = useState(false);
+  const [reload, setReload] = useState(0);
   const [preview, setPreview] = useState<LibraryAsset>();
   const [limit, setLimit] = useState(96);
   const anchor = useRef<number | null>(null);
@@ -49,7 +60,9 @@ export function MediaBrowser({ photobook }: { photobook: boolean }) {
   }
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/media?library=1", { signal: controller.signal })
+    fetch("/api/media?library=1" + (photobook ? "&locations=1" : ""), {
+      signal: controller.signal,
+    })
       .then(async (res) => {
         if (!res.ok) throw Error();
         const data: Library = await res.json();
@@ -61,7 +74,7 @@ export function MediaBrowser({ photobook }: { photobook: boolean }) {
           setError("Could not load media. Reload to try again.");
       });
     return () => controller.abort();
-  }, [report]);
+  }, [report, photobook, reload]);
   const result = useMemo(() => {
     const assets = library?.assets ?? [];
     const byId = new Map(assets.map((a) => [a.id, a]));
@@ -80,6 +93,16 @@ export function MediaBrowser({ photobook }: { photobook: boolean }) {
             a.excludeFromPhotobook !== (filter === "excluded")
           )
             return false;
+          if (photobook) {
+            if (filter === "country" && a.location?.country) return false;
+            if (filter === "city" && a.location?.city) return false;
+            const complete = !!(a.location?.country && a.location.city);
+            if (
+              (filter === "missing" && complete) ||
+              (filter === "complete" && !complete)
+            )
+              return false;
+          }
           if (
             !photobook &&
             filter !== "all" &&
@@ -90,7 +113,12 @@ export function MediaBrowser({ photobook }: { photobook: boolean }) {
             return false;
           return (
             !q ||
-            [a.path, ...(photobook ? [group.title] : Object.values(a.posts))]
+            [
+              a.path,
+              ...(photobook
+                ? [group.title, locationLabel(a.location), a.location?.country]
+                : Object.values(a.posts)),
+            ]
               .join(" ")
               .normalize()
               .toLowerCase()
@@ -150,6 +178,7 @@ export function MediaBrowser({ photobook }: { photobook: boolean }) {
             ),
           },
       );
+      setReload((n) => n + 1);
       setNotice(
         body.updated +
           " image" +
@@ -162,6 +191,30 @@ export function MediaBrowser({ photobook }: { photobook: boolean }) {
     } finally {
       setSaving(false);
     }
+  }
+  const editable = selected.flatMap((id) => {
+    const a = result.byId.get(id);
+    return a && !a.excludeFromPhotobook ? [a] : [];
+  });
+  function savedLocation(changes: LocationChange[]) {
+    const values = new Map(changes.map((c) => [c.id, c.location]));
+    setLibrary(
+      (current) =>
+        current && {
+          ...current,
+          assets: current.assets.map((a) =>
+            values.has(a.id) ? { ...a, location: values.get(a.id) } : a,
+          ),
+        },
+    );
+    setEditing(false);
+    clear();
+    setNotice(
+      "Location updated for " +
+        changes.length +
+        (changes.length === 1 ? " image." : " images."),
+    );
+    setReload((n) => n + 1);
   }
   const indexes = new Map(selected.map((id, i) => [id, i]));
   let offset = 0;
@@ -190,7 +243,11 @@ export function MediaBrowser({ photobook }: { photobook: boolean }) {
         <input
           type="search"
           aria-label="Search media"
-          placeholder="Search by post title, folder or filename"
+          placeholder={
+            photobook
+              ? "Search by location, post or filename"
+              : "Search by post title, folder or filename"
+          }
           className={input + " flex-1 basis-56"}
           value={query}
           disabled={saving}
@@ -231,7 +288,7 @@ export function MediaBrowser({ photobook }: { photobook: boolean }) {
         </div>
       </div>
       {photobook && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
+        <div className="flex flex-wrap items-start gap-2 text-sm">
           <button
             type="button"
             className={button}
@@ -252,29 +309,40 @@ export function MediaBrowser({ photobook }: { photobook: boolean }) {
           >
             Clear
           </button>
-          <span aria-live="polite" className="mr-auto">
+          <span aria-live="polite" className="mr-auto py-2">
             {selected.length} selected
           </span>
-          <button
-            className={button}
-            disabled={
-              saving ||
-              !selected.some((id) => result.byId.get(id)?.excludeFromPhotobook)
-            }
-            onClick={() => save(false)}
-          >
-            Include
-          </button>
-          <button
-            className={primaryButton}
-            disabled={
-              saving ||
-              !selected.some((id) => !result.byId.get(id)?.excludeFromPhotobook)
-            }
-            onClick={() => save(true)}
-          >
-            Exclude from photobook
-          </button>
+          <div className="ml-auto flex flex-col items-end gap-2">
+            <div className="flex gap-2" role="group" aria-label="Photobook visibility">
+              <button
+                className={button}
+                disabled={
+                  saving ||
+                  !selected.some((id) => result.byId.get(id)?.excludeFromPhotobook)
+                }
+                onClick={() => save(false)}
+              >
+                Include
+              </button>
+              <button
+                className={primaryButton}
+                disabled={
+                  saving ||
+                  !selected.some((id) => !result.byId.get(id)?.excludeFromPhotobook)
+                }
+                onClick={() => save(true)}
+              >
+                Exclude from photobook
+              </button>
+            </div>
+            <button
+              className={button}
+              disabled={saving || !editable.length}
+              onClick={() => setEditing(true)}
+            >
+              Edit location
+            </button>
+          </div>
         </div>
       )}
       {error && (
@@ -332,6 +400,11 @@ export function MediaBrowser({ photobook }: { photobook: boolean }) {
                     <MediaTile
                       key={id}
                       asset={a}
+                      caption={
+                        photobook && !a.excludeFromPhotobook
+                          ? locationLabel(a.location) || "No location"
+                          : undefined
+                      }
                       disabled={saving}
                       excluded={photobook && a.excludeFromPhotobook}
                       index={indexes.get(id)}
@@ -356,6 +429,15 @@ export function MediaBrowser({ photobook }: { photobook: boolean }) {
           </button>
         )}
       </div>
+      {editing && library && (
+        <LocationDialog
+          photos={editable}
+          assets={library.assets}
+          skipped={selected.length - editable.length}
+          onClose={() => setEditing(false)}
+          onSave={savedLocation}
+        />
+      )}
       {preview && (
         <ContentModal
           label="Media details"

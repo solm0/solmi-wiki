@@ -1,3 +1,4 @@
+import type { PhotoSource } from "../lib/photo-color";
 import { syncMedia } from "./media-sync";
 import { digest } from "./media-hash";
 import {
@@ -30,6 +31,7 @@ export async function optimize(
   root: string,
   publicRoot: string,
   cache: string,
+  imageSources?: Map<string, PhotoSource>,
 ): Promise<Output> {
   const input = await realpath(path.resolve(root, asset.relativePath));
   if (
@@ -38,6 +40,8 @@ export async function optimize(
   )
     throw Error("Invalid media path or status: " + asset.id);
   const fingerprint = await digest(input);
+  if (asset.kind === "image")
+    imageSources?.set(asset.id, { input, sourceSha256: fingerprint });
   const key = path.join(
     cache,
     asset.id + "-" + asset.kind + "-" + fingerprint + "-v1.json",
@@ -170,7 +174,9 @@ export async function exportMedia(
   );
   const installed = await pool.query(`SELECT to_regclass('"Media"') AS name`);
   const excluded = new Set<string>();
-  if (!installed.rows[0].name) return excluded;
+  const idsByUrl = new Map<string,string>();
+  const imageSources = new Map<string, PhotoSource>();
+  if (!installed.rows[0].name) return { excluded, idsByUrl, imageSources };
   await syncMedia(pool);
   const { rows } = await pool.query<Asset & { legacyPublicId: string | null; excludeFromPhotobook: boolean }>(
     `SELECT * FROM "Media" WHERE id::text=ANY($1) OR "legacyPublicId"=ANY($1)`,
@@ -184,7 +190,9 @@ export async function exportMedia(
       process.env.MEDIA_ROOT,
       publicRoot,
       ".media/cache",
+      imageSources,
     );
+    idsByUrl.set(output.src, row.id);
     if (row.excludeFromPhotobook) excluded.add(output.src);
     urls.set(row.id, output);
     if (row.legacyPublicId) urls.set(row.legacyPublicId, output);
@@ -213,5 +221,5 @@ export async function exportMedia(
       post.thumbnail = thumb?.src ?? post.thumbnail;
     }
   }
-  return excluded;
+  return { excluded, idsByUrl, imageSources };
 }

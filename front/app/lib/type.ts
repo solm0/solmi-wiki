@@ -296,6 +296,7 @@ export type IframeNode = {
 }
 
 export type Place = {
+  country?: string | null;
   id: string;
   lat: string;
   lng: string;

@@ -8,7 +8,7 @@ export default function MainContentShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const fullscreen = pathname === '/map' || pathname === '/graph';
+  const fullscreen = pathname === '/map' || pathname === '/graph' || pathname === '/photobook';
   return (
     <main className="main-content-shell flex-1 min-w-0 min-h-0 flex flex-col w-full items-start overflow-y-hidden overflow-x-hidden focus:outline-hidden">
       <div

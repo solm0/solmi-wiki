@@ -2,7 +2,7 @@
 
 import { CarouselNode } from "@/app/lib/type";
 import { pretendard } from "@/app/lib/localfont";
-import { bypassOptimization } from "@/app/lib/media";
+import { bypassOptimization, photoAnchor } from "@/app/lib/media";
 import Image from 'next/image';
 import { useState } from "react";
 import ImageModal from "../ImageModal";
@@ -44,6 +44,7 @@ export default function Carousel({ carIdx, carousel, preview = false }: {
                     className={`${mediaClass} rounded-sm ${preview ? '' : 'cursor-pointer'} transition-opacity duration-300 ${loadedMap[index] ? 'opacity-100' : 'opacity-0'}`}
                     alt={item.alt}
                     id={`img-${carIdx}-${index}`}
+                    data-photo={preview ? undefined : photoAnchor(item.imageSrc)}
                     onClick={preview ? undefined : () => setModalIndex(index)}
                     onLoad={() => setLoadedMap((previous) => ({ ...previous, [index]: true }))}
                     unoptimized={bypassOptimization(item.imageSrc)}

@@ -1,4 +1,6 @@
+import { exportColorAtlas } from "./photobook-atlas";
 import { exportMedia } from "./media-export";
+import { publicPhotobook } from "../lib/photo-sidecars";
 import { photobookEntries } from "../lib/media-references";
 import dotenv from 'dotenv';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -69,8 +71,8 @@ export async function exportPublicData() {
       FROM "_Keyword_posts" relation
       JOIN "Keyword" keyword ON keyword."id" = relation."A"
     `);
-    const placeResult = await pool.query<{ postId: string; id: string; name: string; lat: string; lng: string }>(`
-      SELECT relation."B" AS "postId", place."id", place."name", place."lat", place."lng"
+    const placeResult = await pool.query<{ postId: string; id: string; name: string; lat: string; lng: string; country: string | null }>(`
+      SELECT relation."B" AS "postId", place."id", place."name", place."lat", place."lng", place."country"
       FROM "_Place_posts" relation
       JOIN "Place" place ON place."id" = relation."A"
     `);
@@ -79,17 +81,20 @@ export async function exportPublicData() {
     for (const keyword of keywordResult.rows) {
       keywordsByPost.set(keyword.postId, [...(keywordsByPost.get(keyword.postId) ?? []), { id: keyword.id, name: keyword.name }]);
     }
-    const placesByPost = new Map<string, { id: string; name: string; lat: string; lng: string }[]>();
+    const placesByPost = new Map<string, { id: string; name: string; lat: string; lng: string; country: string | null }[]>();
     for (const place of placeResult.rows) {
       placesByPost.set(place.postId, [...(placesByPost.get(place.postId) ?? []), {
         id: place.id,
         name: place.name,
         lat: formatPublicCoordinate(place.lat),
         lng: formatPublicCoordinate(place.lng),
+        country: place.country,
       }]);
     }
 
-    const excluded = await exportMedia(pool, postsResult.rows, path.dirname(outputRoot));
+    const { excluded, idsByUrl, imageSources } = await exportMedia(pool, postsResult.rows, path.dirname(outputRoot));
+    const photobook = await publicPhotobook(photobookEntries(postsResult.rows, excluded), idsByUrl, imageSources);
+    await exportColorAtlas(photobook, path.dirname(outputRoot));
     await rm(postsOutputRoot, { recursive: true, force: true });
     await Promise.all([
       'all_posts.json',
@@ -119,7 +124,7 @@ export async function exportPublicData() {
       };
       await writeFile(path.join(postsOutputRoot, `${post.id}.json`), JSON.stringify(document));
     }));
-    await writeFile(path.join(outputRoot, 'photobook_images.json'), JSON.stringify(photobookEntries(postsResult.rows, excluded)));
+    await writeFile(path.join(outputRoot, 'photobook_images.json'), JSON.stringify(photobook));
     await writeFile(path.join(outputRoot, 'posts-index.json'), JSON.stringify(index));
     await writeFile(path.join(outputRoot, 'manifest.json'), JSON.stringify({ generatedAt: new Date().toISOString(), posts: index.length, photobookExclusions: [...excluded].sort() }));
 

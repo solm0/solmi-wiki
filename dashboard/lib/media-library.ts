@@ -1,3 +1,4 @@
+import type { PhotoLocation } from "./photo-location";
 import type { Pool } from "pg";
 import { mediaReferences } from "./media-references";
 
@@ -7,6 +8,7 @@ export type LibraryAsset = {
   path: string;
   posts: Record<string, string>;
   excludeFromPhotobook: boolean;
+  location?: PhotoLocation;
 };
 export type PhotoGroup = { postId: string; title: string; ids: string[] };
 export type Library = { assets: LibraryAsset[]; groups: PhotoGroup[] };

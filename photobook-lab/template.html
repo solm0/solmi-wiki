@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Photobook · Metadata Lab</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="31" height="31" viewBox="-16 -16 32 32" aria-hidden="true" id="mark"></svg><b>Photobook</b><span>/</span>Metadata Lab</div>
+  <select id="metadata" aria-label="메타데이터 뷰"></select>
+  <div class="sample"><i></i><span>INCLUDED</span><b id="count">000 / 300</b></div>
+</header>
+<main>
+<section class="stage" aria-label="3D 사진 공간">
+  <canvas id="view" tabindex="0" aria-label="드래그 회전, Shift 드래그 이동, 스크롤 확대, 사진 클릭 시 중앙 확대"></canvas>
+  <div class="hud"><div class="code" id="number"></div><h1 id="title"></h1><p id="mapping"></p></div>
+  <div class="tools">
+    <button id="spin" aria-label="자동 회전" title="자동 회전 (Space)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 3-6M3 3v6h6"/><path d="M11 9l4 3-4 3Z"/></svg></button>
+    <button id="reset" title="시점 초기화 (R)" aria-label="시점 초기화"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><circle cx="12" cy="12" r="3"/></svg></button>
+    <button id="full" aria-label="설정 패널 접기 또는 펼치기" title="설정 패널 (F)"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
+  </div>
+  <div id="load">Loading thumbnails…</div>
+  <div class="footer">
+    <div class="hint">Drag <b id="motion">회전</b> · Shift + Drag <b>이동</b> · Click <b>중앙 확대</b></div>
+    <div class="zoom"><button id="turn" hidden title="제자리에서 180° 회전 (B)">뒤돌기</button><button id="minus" aria-label="축소">−</button><output id="zoom">100%</output><button id="plus" aria-label="확대">+</button></div>
+  </div>
+  <div id="tip" hidden></div>
+</section>
+<aside>
+  <section id="colorPanel">
+    <div class="label">COLOR <button class="text" id="viewDefault">뷰 기본값</button></div>
+    <div id="methods"></div>
+    <p id="methodHelp"></p>
+    <div id="compare">
+      <img id="comparePhoto" alt="색상 비교 사진">
+      <div id="results"></div>
+    </div>
+    <div class="exampleBar"><output id="sampleId"></output><button class="text" id="nextExample" title="가중 평균과 최대 색군의 색상각 차이가 큰 순서">색조 차이 큰 사진 →</button></div>
+  </section>
+  <section>
+    <div class="label">SPACE<span>1 – 6</span></div>
+    <div id="shapes"></div>
+  </section>
+  <section>
+    <div class="label">AXES<button id="defaults" class="text">기본값</button></div>
+    <div id="sphere" hidden>
+      <div class="seg" id="sphereModes" role="group" aria-label="구 배치">
+        <button>표면</button><button>방사형 내부</button><button>중심축형 내부</button>
+      </div>
+      <div id="distribution">
+        <label class="row">반지름 분포 <input id="rootOrder" type="range" min="1" max="3" step="0.01" value="3"><output id="rootValue" for="rootOrder"></output></label>
+        <div id="roots"><button>선형</button><button>제곱근</button><button>세제곱근</button></div>
+      </div>
+      <p id="sphereHint"></p>
+    </div>
+    <div id="axes"></div>
+    <label class="check"><input type="checkbox" id="guide">축 가이드</label>
+  </section>
+  <section>
+    <div class="label">LAYOUT</div>
+    <div class="seg"><button id="raw">자연 분포</button><button id="world">3D 완화</button><button id="screen">2D 완화</button></div>
+    <div id="ranges"></div>
+    <div id="spacing"></div>
+  </section>
+  <section>
+    <div class="label">VIEW<span>PERSPECTIVE</span></div>
+    <div class="row"><span>배경</span><div class="swatches" id="swatches"></div></div>
+    <div id="atmosphere"></div>
+    <label class="check"><input id="look" type="checkbox" checked>둘러보기에서 커서 방향으로 시선 이동</label>
+    <details><summary>조작법과 임시 색상 계산</summary><p>같은 300장을 사용합니다. 숫자 1–6은 공간 전환, Space는 자동 회전, R은 시점 초기화, F는 설정 패널 전환입니다. 160% 미만에서는 구 중심을 기준으로 회전하고, 160%부터는 현재 카메라 위치에서 둘러봅니다. Shift + 드래그로 카메라를 이동할 수 있어요. 안쪽으로 들어갈수록 사진 사이 간격과 시야각이 커집니다. 내부 간격을 100%로 두면 이 효과가 꺼집니다. 근접 경계를 지날 때 사진이 160ms 동안 사라지거나 나타납니다. 둘러보기 모드에서만 커서를 따라 시선이 살짝 돌아갑니다. 사진을 클릭하면 화면 중앙에 크게 보이도록 카메라가 이동합니다. 드래그나 스크롤로 다시 탐색할 수 있어요. 계속 전진하면 구를 통과합니다. 뒤돌기(B)로 현재 위치에서 180° 회전할 수 있어요. 최대 축소하면 중심으로 돌아옵니다. 터치에서는 한 손가락으로 회전하고 두 손가락으로 확대·이동합니다.</p><p>64px 미리보기의 픽셀로 색을 계산합니다. 사진 위에 커서를 올리면 네 방식의 색상각·채도·명도를 비교할 수 있어요. 방식 변경은 HSL 축에 적용됩니다. 무채색에 가까운 사진의 색상각은 불안정할 수 있습니다. OKLab은 픽셀별 좌표를 평균합니다. 계산값은 이 탭 안에서만 유지됩니다.</p><p>사진은 항상 카메라를 향합니다. 100% 이하에서는 화면에서 가장 가까운 사진에 배경색을 섞지 않습니다. 깊이 범위의 절반에서 공기 원근이 최대 강도에 도달합니다. 100%로 설정하면 그 뒤의 사진은 보이지 않아요. 3D 완화는 공간에서 중심이 가까운 사진을 밀어냅니다. 2D 완화는 화면에서 사각형이 겹치는 사진을 이동하며 깊이는 유지합니다. 원래 분포를 보존하기 위해 일부 겹침을 허용합니다.</p></details>
+    <button class="resetall" id="restore">전체 초기화</button>
+  </section>
+</aside>
+</main>
+<script>const thumbs=/*IMAGES*/;</script><script>/*SCRIPT*/</script>
+</body></html>

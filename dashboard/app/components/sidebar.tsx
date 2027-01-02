@@ -1,6 +1,7 @@
 "use client";
 
 import {useMissingMedia} from "./missing-media";
+import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { PanelLeft } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -23,6 +24,32 @@ export function Sidebar({
 }) {
   const {report,error}=useMissingMedia();
   const count=report.files.filter(f=>f.uses.length).length;
+  const pathname = usePathname();
+  const [counts, setCounts] = useState<Record<(typeof links)[number][0], number>>();
+  useEffect(() => {
+    let controller: AbortController | undefined;
+    const refresh = async () => {
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      try {
+        const response = await fetch("/api/sidebar-counts", { signal });
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        if (!signal.aborted) setCounts(data);
+      } catch {
+        if (!signal.aborted) setCounts(undefined);
+      }
+    };
+    void refresh();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("sidebar-counts-changed", refresh);
+    return () => {
+      controller?.abort();
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("sidebar-counts-changed", refresh);
+    };
+  }, [pathname]);
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
     const media = matchMedia("(max-width: 767px)");
@@ -46,7 +73,7 @@ export function Sidebar({
         <nav className={`grid gap-1 p-3 ${collapsed ? "hidden md:grid md:px-2" : ""}`}>
           {links.map(([key, label]) => (
             <Link
-              className={`flex items-center gap-2 rounded-[.45rem] px-3 py-2 text-sm whitespace-nowrap transition-colors hover:bg-[#e9f8f1] ${key === active ? "bg-[#e9f8f1] text-[#057249]" : ""} ${collapsed ? "md:grid md:place-items-center md:px-0" : ""}`}
+              className={`grid items-center gap-2 rounded-[.45rem] px-3 py-2 text-sm whitespace-nowrap transition-colors hover:bg-[#e9f8f1] ${key === active ? "bg-[#e9f8f1] text-[#057249]" : ""} ${collapsed ? "md:place-items-center md:px-0" : "grid-cols-[1fr_auto]"}`}
               href={`/${key}`}
               key={key}
               onClick={(event) => {
@@ -58,7 +85,15 @@ export function Sidebar({
               }}
             >
               <span className={`hidden size-2 rounded-full bg-current ${collapsed ? "md:block" : ""}`} aria-hidden="true" />
-              <span className={collapsed ? "md:hidden" : ""}>{label}</span>{key==="media"&&(count>0||error)&&<span title={error || "Missing files in use"} className="ml-auto rounded bg-[#fff0ef] px-1.5 text-xs font-semibold text-[#ad3329]">{error?"!":count}</span>}
+              <span className={collapsed && !(key === "media" && (count > 0 || error)) ? "hidden" : "flex items-center gap-2"}>
+                <span className={collapsed ? "md:hidden" : ""}>{label}</span>
+                {key==="media"&&(count>0||error)&&<span title={error || "Missing files in use"} className="rounded bg-[#fff0ef] px-1.5 text-xs font-semibold text-[#ad3329]">{error?"!":count}</span>}
+              </span>
+              {!collapsed && counts && (
+                <span className="justify-self-end text-xs tabular-nums opacity-70">
+                  {counts[key].toLocaleString("en")}
+                </span>
+              )}
             </Link>
           ))}
         </nav>

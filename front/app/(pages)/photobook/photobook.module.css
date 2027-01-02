@@ -1,0 +1,186 @@
+.book {
+  width: 100%;
+  height: 100%;
+  max-height: 100dvh;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  color: var(--text-950);
+  font-size: 14px;
+}
+.book canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+  background-color: var(--background);
+  outline-offset: -3px;
+}
+.book button {
+  cursor: pointer;
+}
+.openPost {
+  position: absolute;
+  top: var(--photo-top, -100px);
+  left: var(--photo-right, -100px);
+  transform: translateX(-100%);
+  opacity: 0;
+  pointer-events: none;
+}
+.book[data-photo-hover] .openPost,
+.openPost:is(:hover, :focus-visible) {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .openPost {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+.tools,
+.help,
+.notice,
+.warning {
+  background: color-mix(in srgb, var(--background) 94%, transparent);
+  border: 1px solid var(--button-200);
+  box-shadow: 0 2px 10px #00000007;
+  backdrop-filter: blur(8px);
+  border-radius: 13px;
+}
+.tools,
+.tools button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tools {
+  gap: 3px;
+  padding: 3px;
+  white-space: nowrap;
+}
+.tools button {
+  border-radius: 9px;
+  color: var(--text-800);
+  height: 32px;
+}
+.tools button[aria-pressed="true"] {
+  background: var(--green-100);
+  color: var(--green-900);
+}
+.tools button:enabled:hover {
+  background: var(--button-100);
+  color: var(--text-950);
+}
+.tools button {
+  width: 32px;
+}
+.tools output {
+  width: 46px;
+  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.bottom {
+  position: absolute;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  pointer-events: none;
+}
+.bottom > * {
+  pointer-events: auto;
+}
+.location {
+  position: fixed;
+  top: 19vh;
+  left: 9vw;
+  max-width: 82vw;
+  font-size: clamp(30px, 4.5vw, 100px);
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  user-select: none;
+}
+.tools button {
+  position: relative;
+}
+.tools button[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  border-radius: 6px;
+  background: #242b31;
+  padding: 6px 8px;
+  color: white;
+  font:
+    500 12px/1 ui-sans-serif,
+    system-ui,
+    sans-serif;
+  visibility: hidden;
+}
+.tools button:is(:hover, :focus-visible)::after {
+  visibility: visible;
+}
+.help {
+  max-width: min(340px, 92%);
+  padding: 16px;
+  line-height: 1.6;
+  font-size: 13px;
+}
+.help p {
+  margin-top: 6px;
+}
+.notice,
+.warning {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 10px 15px;
+  text-align: center;
+  top: 50%;
+}
+.warning {
+  top: 14%;
+}
+.views {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+}
+.views button:disabled {
+  width: auto;
+  padding: 0 15px;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: default;
+}
+.shortcuts {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-800);
+  pointer-events: none;
+  user-select: none;
+}
+@media (max-width: 767px) {
+  .tools button {
+    height: 36px;
+    width: 35px;
+  }
+}

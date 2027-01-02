@@ -1,4 +1,5 @@
 "use client";
+import { PlaceCountryField } from "./country-picker";
 
 import { Extension, Node, mergeAttributes, textblockTypeInputRule } from "@tiptap/core";
 import { Fragment } from "@tiptap/pm/model";
@@ -310,7 +311,8 @@ function LayoutView(props: ViewProps) {
 }
 function AreaView(props: ViewProps) { const empty = !props.node.textContent; return <NodeViewWrapper className={`layout-area-editor${empty ? " is-empty" : ""}`} data-placeholder="Empty layout area"><NodeViewContent /></NodeViewWrapper>; }
 
-type PlaceDraft = { id?: string; name: string; lat: string; lng: string; collection: "places" };
+type PlaceOption = ComboboxOption & { country?: string | null; lat?: string; lng?: string };
+type PlaceDraft = { country?: string | null; id?: string; name: string; lat: string; lng: string; collection: "places" };
 
 function PlaceEditorModal({ place, onClose, onSaved }: { place?: PlaceDraft; onClose: () => void; onSaved: (place: PlaceDraft) => void }) {
   const [draft, setDraft] = useState<PlaceDraft>(place ?? { collection: "places", name: "", lat: "", lng: "" });
@@ -335,6 +337,7 @@ function PlaceEditorModal({ place, onClose, onSaved }: { place?: PlaceDraft; onC
       const response = await fetch(`/api/items/places${draft.id ? `/${draft.id}` : ""}`, { method: draft.id ? "PUT" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(draft) });
       const result = await response.json();
       if (!response.ok) { setErrors(result.errors ?? [{ field: "form", message: "Unable to save this place." }]); return; }
+      if (!draft.id) window.dispatchEvent(new Event("sidebar-counts-changed"));
       onSaved(result.item);
     } catch { setErrors([{ field: "form", message: "Unable to save this place because of a network error." }]); }
     finally { setSaving(false); }
@@ -344,12 +347,12 @@ function PlaceEditorModal({ place, onClose, onSaved }: { place?: PlaceDraft; onC
   const latitude = fields.find((field) => field.key === "lat");
   const longitude = fields.find((field) => field.key === "lng");
   const title = draft.id ? "Edit place" : "Create place";
-  return <ContentModal label={title} className="max-w-[44rem]" onClose={onClose}><div className="grid gap-4"><ModalHeading title={title} description="Add a place for use in your content." />{name && input(name)}<div className="grid grid-cols-2 gap-5">{latitude && input(latitude)}{longitude && input(longitude)}</div>{error("form") && <p className="m-0 text-sm text-[#b63830]">{error("form")}</p>}<ModalActions><button type="button" className={button} disabled={saving} onClick={onClose}>Cancel</button><button type="button" className={primaryButton} disabled={saving} onClick={save}>{saving ? "Saving…" : draft.id ? "Save changes" : "Create"}</button></ModalActions></div></ContentModal>;
+  return <ContentModal label={title} className="max-w-[44rem]" onClose={onClose}><div className="grid gap-4"><ModalHeading title={title} description="Add a place for use in your content." />{name && input(name)}<PlaceCountryField value={draft.country} error={error("country")} onChange={(country) => { setDraft((current) => ({ ...current, country })); validate("country", country); }} /><div className="grid grid-cols-2 gap-5">{latitude && input(latitude)}{longitude && input(longitude)}</div>{error("form") && <p className="m-0 text-sm text-[#b63830]">{error("form")}</p>}<ModalActions><button type="button" className={button} disabled={saving} onClick={onClose}>Cancel</button><button type="button" className={primaryButton} disabled={saving} onClick={save}>{saving ? "Saving…" : draft.id ? "Save changes" : "Create"}</button></ModalActions></div></ContentModal>;
 }
 
 function PlaceView(props: ViewProps) {
   const placeId = typeof props.node.attrs.placeId === "string" ? props.node.attrs.placeId : undefined;
-  const [options, setOptions] = useState<ComboboxOption[]>([]);
+  const [options, setOptions] = useState<PlaceOption[]>([]);
   const [modal, setModal] = useState<"create" | "edit" | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const selected = options.find((option) => option.id === placeId);
@@ -359,8 +362,8 @@ function PlaceView(props: ViewProps) {
   })).catch(() => {});
   useEffect(() => { load(); }, []);
   useEffect(() => { if (!placeId || selected) return; fetch(`/api/relations?type=Place&ids=${encodeURIComponent(placeId)}`).then((response) => response.ok ? response.json() : []).then((items) => setOptions((current) => [...current, ...(items as ComboboxOption[]).filter((item) => !current.some((old) => old.id === item.id))])).catch(() => {}); }, [placeId, selected]);
-  const saved = (place: PlaceDraft) => { const option = { id: String(place.id), label: place.name, detail: `${place.lat}, ${place.lng}` }; setOptions((current) => [option, ...current.filter((item) => item.id !== option.id)]); props.updateAttributes({ placeId: option.id }); setModal(null); };
-  return <><NodeViewWrapper className={`place-block${placeId ? "" : " has-empty-place"}${props.selected ? " is-component-selected" : ""}`} contentEditable={false} onMouseDown={(event: React.MouseEvent<HTMLElement>) => { if (event.shiftKey) return; if (isControl(event.target)) { event.stopPropagation(); clearComponentSelection(props); return; } event.preventDefault(); selectComponent(props); }}><div className="place-block-heading"><span className="place-block-label">Place</span><IconButton aria-label="Delete Place block" onMouseDown={(event) => event.preventDefault()} onClick={() => setConfirmingDelete(true)}><X size={17} /></IconButton></div><div className="place-block-controls"><SingleCombobox options={options} selectedId={placeId} placeholder="Search places" onQueryChange={load} onChange={(id) => props.updateAttributes({ placeId: id ?? null })} /><button type="button" className="media-library-button" onClick={() => setModal(placeId ? "edit" : "create")}>{placeId ? "Edit" : "Create new"}</button></div></NodeViewWrapper>{confirmingDelete && <ConfirmModal label="Delete Place block" title="Delete Place block?" description="This component will be removed from the document." onClose={() => setConfirmingDelete(false)} onConfirm={() => props.deleteNode()} />}{modal && <PlaceEditorModal place={modal === "edit" ? { id: placeId, collection: "places", name: selected?.label ?? "", lat: selected?.detail?.split(", ")[0] ?? "", lng: selected?.detail?.split(", ")[1] ?? "" } : undefined} onClose={() => setModal(null)} onSaved={saved} />}</>;
+  const saved = (place: PlaceDraft) => { const option = { id: String(place.id), label: place.name, country: place.country, lat: place.lat, lng: place.lng, detail: `${place.lat}, ${place.lng}` }; setOptions((current) => [option, ...current.filter((item) => item.id !== option.id)]); props.updateAttributes({ placeId: option.id }); setModal(null); };
+  return <><NodeViewWrapper className={`place-block${placeId ? "" : " has-empty-place"}${props.selected ? " is-component-selected" : ""}`} contentEditable={false} onMouseDown={(event: React.MouseEvent<HTMLElement>) => { if (event.shiftKey) return; if (isControl(event.target)) { event.stopPropagation(); clearComponentSelection(props); return; } event.preventDefault(); selectComponent(props); }}><div className="place-block-heading"><span className="place-block-label">Place</span><IconButton aria-label="Delete Place block" onMouseDown={(event) => event.preventDefault()} onClick={() => setConfirmingDelete(true)}><X size={17} /></IconButton></div><div className="place-block-controls"><SingleCombobox options={options} selectedId={placeId} placeholder="Search places" onQueryChange={load} onChange={(id) => props.updateAttributes({ placeId: id ?? null })} /><button type="button" className="media-library-button" onClick={() => setModal(placeId ? "edit" : "create")}>{placeId ? "Edit" : "Create new"}</button></div></NodeViewWrapper>{confirmingDelete && <ConfirmModal label="Delete Place block" title="Delete Place block?" description="This component will be removed from the document." onClose={() => setConfirmingDelete(false)} onConfirm={() => props.deleteNode()} />}{modal && <PlaceEditorModal place={modal === "edit" ? { id: placeId, collection: "places", name: selected?.label ?? "", country: selected?.country, lat: selected?.lat ?? "", lng: selected?.lng ?? "" } : undefined} onClose={() => setModal(null)} onSaved={saved} />}</>;
 }
 
 function block(name: string, content: string, component: ComponentType<ViewProps>, attrs: Record<string, unknown>) {

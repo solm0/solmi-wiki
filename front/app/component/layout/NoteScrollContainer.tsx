@@ -6,6 +6,25 @@ import { usePathname } from "next/navigation";
 const MAX_SCROLL_ENTRIES = 3;
 const NOTE_SCROLL_INDEX_KEY = "note-scroll:index";
 
+function scrollToPhoto(wrapper: HTMLElement) {
+  const hash = window.location.hash.slice(1);
+  if (!/^photo-[a-f0-9-]{36}$/i.test(hash)) return false;
+  const image = wrapper.querySelector<HTMLImageElement>(`[data-photo="${hash}"]`);
+  if (!image) {
+    wrapper.scrollTop = 0;
+    return true;
+  }
+  const center = () => image.scrollIntoView({ block: "center", inline: "center" });
+  center();
+  if (!image.complete) {
+    image.loading = "eager";
+    image.addEventListener("load", () => {
+      if (image.isConnected && window.location.hash === "#" + hash) center();
+    }, { once: true });
+  }
+  return true;
+}
+
 function buildScrollKey(pathname: string, search: string) {
   return `note-scroll:${pathname}${search ? `?${search}` : ""}`;
 }
@@ -46,6 +65,7 @@ export default function NoteScrollContainer({
 
   useEffect(() => {
     const onHashChange = () => {
+      if (wrapperRef.current && scrollToPhoto(wrapperRef.current)) return;
       try { document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView({ block: 'start' }); } catch { /* Ignore malformed hashes. */ }
     };
     window.addEventListener('hashchange', onHashChange);
@@ -58,6 +78,7 @@ export default function NoteScrollContainer({
 
     if (window.location.hash) {
       const scrollToHash = () => {
+        if (scrollToPhoto(el)) return;
         try {
           const target = document.getElementById(decodeURIComponent(window.location.hash.slice(1)));
           if (target) el.scrollTop += target.getBoundingClientRect().top - el.getBoundingClientRect().top - 24;

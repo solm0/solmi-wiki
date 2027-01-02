@@ -1,3 +1,4 @@
+import { countryCodes } from "./countries";
 import {
   editorSchemas,
   type EditorCollection,
@@ -35,6 +36,10 @@ export function validateEditorField(
 ): FieldError | undefined {
   if (field.required && isBlank(value))
     return { field: field.key, message: `${field.label} is required.` };
+
+  if (field.type === "country" && value != null && value !== "" &&
+    (typeof value !== "string" || !countryCodes.includes(value)))
+    return { field: field.key, message: "Select a valid country." };
 
   if (isBlank(value))
     return undefined;

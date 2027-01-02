@@ -94,6 +94,15 @@ export function loadTopKeywordsByTag(): Record<string, string[]> {
   return result;
 }
 
+export type PhotobookImage = {
+  imageSrc: string;
+  alt: string;
+  country: string | null;
+  city: string | null;
+  /** Hue in degrees, saturation and lightness in [0, 1]. */
+  color: { hueDegrees: number; saturation: number; lightness: number };
+};
+
 export function getPhotobook() {
-  return json<{postId:string; title:string; images:{imageSrc:string;alt:string}[]}[]>("photobook_images.json");
+  return json<{ postId: string; title: string; images: PhotobookImage[] }[]>("photobook_images.json");
 }

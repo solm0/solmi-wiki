@@ -96,6 +96,7 @@ export type Item = {
   parentPost?: Option | null;
   lat?: string;
   lng?: string;
+  country?: string | null;
   warnings?: string[];
 };
 export type FieldError = ContentFieldError;
@@ -208,8 +209,9 @@ export async function listCollection(
     name: string;
     lat: string;
     lng: string;
+    country: string | null;
   }>(
-    'SELECT "id", "name", "lat", "lng" FROM "Place" WHERE "name" ILIKE $1 ORDER BY "name" LIMIT 500',
+    'SELECT "id", "name", "lat", "lng", "country" FROM "Place" WHERE "name" ILIKE $1 ORDER BY "name" LIMIT 500',
     [query],
   );
   return {
@@ -217,7 +219,7 @@ export async function listCollection(
     rows: result.rows.map((row) => ({
       id: row.id,
       primary: row.name || "(Unnamed)",
-      secondary: `${row.lat}, ${row.lng}`,
+      secondary: [row.country, `${row.lat}, ${row.lng}`].filter(Boolean).join(" · "),
     })),
   };
 }
@@ -324,6 +326,7 @@ export async function getItem(
         name: row.name ?? "",
         lat: row.lat ?? "",
         lng: row.lng ?? "",
+        country: row.country ?? null,
       }
     : null;
 }
@@ -665,15 +668,15 @@ export async function saveItem(
   const itemId = id ?? randomUUID();
   try {
     if (collection === "places") {
-      const params = [name, item.lat ?? "", item.lng ?? ""];
+      const params = [name, item.lat ?? "", item.lng ?? "", item.country || null];
       if (id)
         await pool.query(
-          'UPDATE "Place" SET "name"=$1,"lat"=$2,"lng"=$3 WHERE "id"=$4',
-          [...params, id],
+          'UPDATE "Place" SET "name"=$1,"lat"=$2,"lng"=$3,"country"=CASE WHEN $6 THEN $4 ELSE "country" END WHERE "id"=$5',
+          [...params, id, item.country !== undefined],
         );
       else
         await pool.query(
-          'INSERT INTO "Place" ("id","name","lat","lng") VALUES ($4,$1,$2,$3)',
+          'INSERT INTO "Place" ("id","name","lat","lng","country") VALUES ($5,$1,$2,$3,$4)',
           [...params, itemId],
         );
     } else if (id)

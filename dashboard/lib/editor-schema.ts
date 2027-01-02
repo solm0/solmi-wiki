@@ -1,5 +1,6 @@
 export type EditorCollection = "posts" | "tags" | "keywords" | "places";
 export type EditorFieldType =
+  | "country"
   | "text"
   | "date"
   | "datetime"
@@ -179,14 +180,7 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
   ] },
   places: { fields: [
     { key: "name", label: "Name", type: "text", width: "full", required: true },
-    {
-      key: "id",
-      label: "Item ID",
-      type: "copy",
-      width: "full",
-      editOnly: true,
-      readOnly: true,
-    },
+    { key: "country", label: "Country", type: "country", width: "full" },
     {
       key: "lat",
       label: "Latitude",
@@ -210,6 +204,14 @@ export const editorSchemas: Record<EditorCollection, EditorCollectionSchema> = {
       valueType: "number",
       min: -180,
       max: 180,
+    },
+    {
+      key: "id",
+      label: "Item ID",
+      type: "copy",
+      width: "full",
+      editOnly: true,
+      readOnly: true,
     },
   ] },
 };

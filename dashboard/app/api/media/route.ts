@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 import { getPool } from "@/lib/db";
 import { mediaLibrary, setPhotobookExclusion } from "@/lib/media-library";
 
+import { readLocations } from "@/lib/photo-sidecars";
 import { local } from "@/lib/media-local";
 function fail(message: string, status = 400) {
   return NextResponse.json({ message }, { status });
@@ -19,6 +20,16 @@ export async function GET(req: NextRequest) {
   const pool = getPool();
   if (!id) {
     const library = await mediaLibrary(pool);
+    if (params.has("locations")) {
+      try {
+        const included = new Set(library.groups.flatMap(group => group.ids));
+        const photos = library.assets.filter(asset => included.has(asset.id) && !asset.excludeFromPhotobook);
+        const locations = await readLocations(photos.map(asset => asset.id));
+        for (const asset of photos) asset.location = locations.get(asset.id);
+      } catch {
+        return fail("Could not read locations. Check the metadata folder in Google Drive.", 500);
+      }
+    }
     return NextResponse.json(params.has("library") ? library : library.assets);
   }
   const {

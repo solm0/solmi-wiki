@@ -1,5 +1,7 @@
 "use client";
 
+import { useComboboxDismiss } from "./use-combobox-dismiss";
+
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { field, fieldDescription, fieldError, input, optionList } from "./ui";
@@ -60,13 +62,7 @@ export function RelationshipSelector({
     );
     return () => clearTimeout(timer);
   }, [type, query, readOnly]);
-  useEffect(() => {
-    const close = (event: MouseEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, []);
+  useComboboxDismiss(root, open, setOpen);
   const add = (option: Option) => {
     const next = multiple ? [...new Set([...ids, option.id])] : [option.id];
     onChange(next);
@@ -80,6 +76,7 @@ export function RelationshipSelector({
         value={query}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${type}-relationship-error` : undefined}
+        onClick={() => setOpen(true)}
         onFocus={() => setOpen(true)}
         onBlur={onBlur}
         onChange={(event) => {

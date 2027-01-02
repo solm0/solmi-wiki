@@ -1,4 +1,5 @@
 "use client";
+import { PlaceCountryField } from "./country-picker";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -520,6 +521,8 @@ function SchemaField({
       onNavigate={onNavigate}
       error={error}
     />;
+  if (field.type === "country")
+    return <PlaceCountryField value={draft.country as string | null} error={error} onChange={(code) => set(field.key, code)} />;
   if (field.type === "parentPost") {
     return <div className="field parent-post-field"><span>{field.label}</span><SingleCombobox options={parentOptions} selectedId={parent?.id} placeholder="Search posts" onQueryChange={loadParentOptions} onChange={(id) => set(field.key, id ? parentOptions.find((option) => option.id === id) ?? null : null)} onSelectedClick={parent ? () => onNavigate(`/posts/${parent.id}`) : undefined} />{error && <small className="field-error">{error}</small>}</div>;
   }

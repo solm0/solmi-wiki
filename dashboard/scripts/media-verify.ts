@@ -1,6 +1,9 @@
+import { verifyColorAtlas } from "./photobook-atlas";
 import { readdir, readFile, lstat, unlink } from "node:fs/promises";
 import path from "node:path";
 import assert from "node:assert/strict";
+import { validColor } from "../lib/photo-color";
+import { validLocation } from "../lib/photo-location";
 import { mediaReferences, photobookEntries } from "../lib/media-references";
 const generated =
   /^\/media\/(images|videos|audio)\/[a-f0-9-]+\.[a-f0-9]{16}\.(poster\.)?(webp|gif|mp4|mp3)$/;
@@ -32,11 +35,17 @@ export async function verifyMedia(root: string, cleanup = false) {
   );
   const expected = photobookEntries(posts, new Set<string>(manifest.photobookExclusions ?? []));
   assert.equal(book.length, expected.length);
-  for (const entry of expected)
-    assert.deepEqual(
-      book.find((p: { postId: string }) => p.postId === entry.postId),
-      entry,
-    );
+  for (const entry of expected) {
+    const actual = book.find((p: { postId: string }) => p.postId === entry.postId);
+    assert.ok(actual);
+    const images = actual.images.map(({country, city, color, ...image}: Record<string, unknown>) => {
+      assert.ok(validLocation({country, city}), "Invalid photobook location");
+      assert.ok(validColor(color), "Invalid photobook color");
+      assert.deepEqual(Object.keys(color).sort(), ["hueDegrees", "lightness", "saturation"]);
+      return image;
+    });
+    assert.deepEqual({...actual, images}, entry);
+  }
   // Scan only the directories owned by the media exporter. Never follow links.
   const disk: string[] = [];
   for (const dir of [
@@ -66,6 +75,7 @@ export async function verifyMedia(root: string, cleanup = false) {
     assert.ok(s.isFile() && s.size > 0, "Invalid public media: " + url);
     bytes += s.size;
   }
+  await verifyColorAtlas(root, expected.flatMap(p=>p.images.map(i=>i.imageSrc)), cleanup);
   const unreferenced = disk.filter((url) => !referenced.has(url));
   if (cleanup) {
     for (const url of unreferenced) await unlink(path.join(root, url));

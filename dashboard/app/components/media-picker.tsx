@@ -237,12 +237,14 @@ export function MediaTile({
   index = -1,
   onClick,
   excluded,
+  caption,
   disabled,
 }: {
   asset: Asset;
   index?: number;
   onClick: React.MouseEventHandler<HTMLButtonElement>;
   excluded?: boolean;
+  caption?: string;
   disabled?: boolean;
 }) {
   return (
@@ -262,6 +264,11 @@ export function MediaTile({
         alt=""
       />
       <small className="block truncate">{asset.path.split("/").pop()}</small>
+      {caption && (
+        <small title={caption} className="block truncate text-[#71808a]">
+          {caption}
+        </small>
+      )}
       {excluded && (
         <span className="absolute top-1 left-1 rounded bg-black/80 px-1.5 py-1 text-xs text-white">
           Excluded

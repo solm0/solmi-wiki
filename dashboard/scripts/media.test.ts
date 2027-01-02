@@ -1,3 +1,7 @@
+import { weightedHsl } from "../lib/photo-color";
+import { colorGroups } from "./photobook-atlas";
+import { digest } from "./media-hash";
+import { publicPhotobook, readLocations, saveLocations } from "../lib/photo-sidecars";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mediaPlan } from "../lib/media-plan";
@@ -271,3 +275,89 @@ test(
     }
   },
 );
+
+test("Photobook edits preserve private fields and export only location and color values", async (t) => {
+  const folder = await mkdtemp(path.join(tmpdir(), "photo-location-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const id = randomUUID(), second = randomUUID();
+  const file = path.join(folder, id + ".json");
+  const extra = { inferred: { text: true }, manual: { note: "private" } };
+  await writeFile(file, JSON.stringify(extra));
+  const berlin = { country: "DE", city: "Berlin" };
+  const paris = { country: "FR", city: "Paris" };
+  assert.equal((await saveLocations([id, id], berlin, false, folder)).length, 1);
+  assert.deepEqual(await saveLocations([id], paris, true, folder), []);
+  await saveLocations([id], paris, false, folder);
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), {
+    ...extra, mediaId: id, manual: { ...extra.manual, ...paris },
+  });
+  await saveLocations([id], { city: null }, false, folder);
+  await saveLocations([id], { country: "DE", city: "Lyon" }, true, folder);
+  await saveLocations([id], { city: "Nice" }, false, folder);
+  const image = { imageSrc: "/photo.webp", alt: "" };
+  const entry = { postId: "1", title: "Travel", images: [image] };
+  const input = path.join(folder, "red.png");
+  await sharp({ create: { width: 2, height: 2, channels: 3, background: "red" } }).png().toFile(input);
+  const source = { input, sourceSha256: await digest(input) };
+  const book = await publicPhotobook([entry, entry], new Map([[image.imageSrc, id]]), new Map([[id, source]]), folder);
+  for (const row of book)
+    assert.deepEqual(row.images, [{ ...image, country: "FR", city: "Nice", color: { hueDegrees: 0, saturation: 1, lightness: 0.5 } }]);
+  const saved = JSON.parse(await readFile(file, "utf8"));
+  assert.equal(saved.inferred.color.sourceSha256, source.sourceSha256);
+  assert.equal(saved.inferred.text, true);
+  assert.equal(saved.manual.note, "private");
+  await saveLocations([id], { country: "FR" }, false, folder);
+  await writeFile(path.join(folder, second + ".json"), JSON.stringify({ mediaId: id }));
+  await assert.rejects(saveLocations([id, second], berlin, false, folder), /Invalid sidecar/);
+  assert.equal((await readLocations([id], folder)).get(id)?.city, "Nice");
+  await assert.rejects(saveLocations([id], { country: "XX" }, false, folder), /Invalid location/);
+});
+
+test("Photobook colors reuse the original hash, refresh on edits and ignore excluded assets", async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), "photobook-color-"));
+  t.after(() => rm(dir, {recursive:true,force:true}));
+  const folder = path.join(dir, "metadata");
+  const id = randomUUID(), excluded = randomUUID();
+  const input = path.join(dir, "photo.png");
+  const file = path.join(folder, id + ".json");
+  const make = (background: string) =>
+    sharp({create:{width:4,height:4,channels:3,background}}).png().toFile(input);
+  const entries = photobookEntries([{
+    ...post, thumbnail: null,
+    content: [{imageSrc:"/a"},{imageSrc:"/b"},{imageSrc:"/video",type:"video"}],
+  }], new Set(["/b"]));
+  const ids = new Map([["/a",id],["/b",excluded]]);
+  const sources = new Map<string,{input:string;sourceSha256:string}>();
+  const run = async () => (await publicPhotobook(entries,ids,sources,folder))[0].images[0];
+  await make("red");
+  sources.set(id,{input,sourceSha256:await digest(input)});
+  const first = await run();
+  assert.equal(first.color.hueDegrees,0);
+  await assert.rejects(access(path.join(folder,excluded+".json")), {code:"ENOENT"});
+  // A cache hit must not even open the source for decoding.
+  await unlink(input);
+  assert.deepEqual(await run(),first);
+  await make("blue");
+  sources.set(id,{input,sourceSha256:await digest(input)});
+  const second = await run();
+  assert.ok(Math.abs(second.color.hueDegrees-240)<1e-8);
+  const saved = JSON.parse(await readFile(file,"utf8"));
+  saved.inferred.color.saturation = 7;
+  await writeFile(file,JSON.stringify(saved));
+  assert.deepEqual(await run(),second);
+  assert.equal(JSON.parse(await readFile(file,"utf8")).inferred.color.saturation,1);
+  assert.deepEqual(weightedHsl(Uint8Array.from([255,0,0,255,0,0,255,0])),first.color);
+});
+
+test("Color overview preserves the sphere mapping and every unique photo", () => {
+  const photos = Array.from({ length: 600 }, (_, i) => ({
+    imageSrc: `/${i}.webp`,
+    color: { hueDegrees: i % 360, saturation: 0.125, lightness: 0.5 },
+  }));
+  const pages = colorGroups([...photos, photos[0]]);
+  assert.deepEqual(pages.map(page => page.length), [300, 128, 128, 44]);
+  assert.deepEqual(pages, colorGroups([...photos].reverse()));
+  assert.equal(new Set(pages.flat().map(p => p.src)).size, 600);
+  assert.deepEqual(colorGroups([photos[0]])[0][0].pos, [0.5, 0, 0]);
+  assert.deepEqual(colorGroups([]), []);
+});
